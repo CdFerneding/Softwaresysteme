@@ -1,16 +1,15 @@
 const express = require('express');
 
 const app = express();
-const PORTS = [80, 8080, 4200]; // Liste mit mehreren Ports
+const PORTS = [80, 8080, 4200];
 
-// Statischen Ordner bereitstellen
 app.use(express.static('dest'));
 
-// Server auf allen Ports starten
+// Start server on all defined ports
 PORTS.forEach(port => {
     app.listen(port, () => {
-        console.log(`Server läuft auf http://localhost:${port}`);
+        console.log(`Server running on: http://localhost:${port}`);
     });
 });
 
-// ChatGPT für Portliste (+forEach) und Kommentare.
+// ChatGPT for List of Ports (and forEach implementation)
