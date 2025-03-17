@@ -12,3 +12,5 @@ PORTS.forEach(port => {
         console.log(`Server läuft auf http://localhost:${port}`);
     });
 });
+
+// ChatGPT für Portliste (+forEach) und Kommentare.
