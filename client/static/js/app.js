@@ -7,7 +7,6 @@ const navigateTo = url => {
 }
 
 const router = async () => {
-    console.log("router executed", location.pathname)
     const routes = [
         {path: "/", view: Index},
         {path: "/hallo", view: Hallo}

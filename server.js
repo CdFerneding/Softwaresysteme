@@ -1,14 +1,82 @@
 const express = require('express');
 const path = require('path');
+const fs = require("fs")
+const fse = require('fs-extra');
+const crypto = require("crypto");
 
 const app = express();
 const ports = [80, 8080, 4200];
 
+const config = require('./config.json');
+const hash = config.hash;
+
 app.use("/static", express.static(path.resolve(__dirname, "dest", "static")))
+
+// Serve files dynamically with the hash in the URL
+app.get(`/${hash}/*`, (req, res) => {
+    const filePath = path.join(__dirname, "dest", req.params[0]);
+
+    // Ensure the file exists before trying to send it
+    fse.pathExists(filePath, (err, exists) => {
+        if (err) {
+            return res.status(500).send("Server error.");
+        }
+
+        if (exists) {
+            // Send the file if it exists
+            res.sendFile(filePath);
+        } else {
+            // If the file doesn't exist, send a 404
+            res.status(404).send("File not found.");
+        }
+    });
+});
+
+app.get('/api/home', async (req, res) => {
+    fs.readFile(path.resolve(__dirname, "dest", 'index.json'), 'utf8', (err, data) => {
+        if (err) {
+            return res.status(500).send('Fehler beim Laden der index.json');
+        }
+
+        const etag = crypto.createHash('md5').update(data).digest('hex'); // Erstelle einen Hash als ETag
+
+        if (req.headers['if-none-match'] === etag) {
+            return res.status(304).end(); // Client kann gecachte Version verwenden
+        }
+
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'public, max-age=3600'); // 1 Stunde Cache
+        res.json(JSON.parse(data));
+    });
+});
+
+app.get('/api/hello', async (req, res) => {
+    fs.readFile(path.resolve(__dirname, "dest", 'hallo.json'), 'utf8', (err, data) => {
+        if (err) {
+            return res.status(500).send('Fehler beim Laden der hallo.json');
+        }
+
+        const etag = crypto.createHash('md5').update(data).digest('hex'); // Erstelle einen Hash als ETag
+
+        if (req.headers['if-none-match'] === etag) {
+            return res.status(304).end(); // Client kann gecachte Version verwenden
+        }
+
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'public, max-age=3600'); // 1 Stunde Cache
+        res.json(JSON.parse(data));
+    });
+});
 
 // SPA
 app.get('/*', (req, res) => {
     res.sendFile(path.resolve(__dirname, "dest", 'master.html'));
+});
+
+// ETag-Cache aktivieren
+app.use((req, res, next) => {
+    res.setHeader('Cache-Control', 'public, max-age=3600'); // Cache für 1 Stunde
+    next();
 });
 
 // Start server on all defined ports
