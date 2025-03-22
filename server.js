@@ -1,8 +1,9 @@
 const express = require('express');
 const path = require('path');
-const fs = require("fs")
+// const fs = require("fs")
 const fse = require('fs-extra');
 const crypto = require("crypto");
+const axios = require('axios');
 
 const app = express();
 const ports = [80, 8080, 4200];
@@ -32,13 +33,13 @@ app.get(`/${hash}/*`, (req, res) => {
     });
 });
 
+// API-Route für `/api/home`
 app.get('/api/home', async (req, res) => {
-    fs.readFile(path.resolve(__dirname, "dest", 'index.json'), 'utf8', (err, data) => {
-        if (err) {
-            return res.status(500).send('Fehler beim Laden der index.json');
-        }
+    try {
+        const response = await axios.get(`${API_BASE_URL}/index.json`);
+        const data = JSON.stringify(response.data);
 
-        const etag = crypto.createHash('md5').update(data).digest('hex'); // Erstelle einen Hash als ETag
+        const etag = crypto.createHash('md5').update(data).digest('hex');
 
         if (req.headers['if-none-match'] === etag) {
             return res.status(304).end(); // Client kann gecachte Version verwenden
@@ -46,26 +47,32 @@ app.get('/api/home', async (req, res) => {
 
         res.setHeader('ETag', etag);
         res.setHeader('Cache-Control', 'public, max-age=3600'); // 1 Stunde Cache
-        res.json(JSON.parse(data));
-    });
+        res.json(response.data);
+    } catch (error) {
+        console.error('Fehler beim Laden der index.json:', error.message);
+        res.status(500).send('Fehler beim Laden der index.json');
+    }
 });
 
+// API-Route für `/api/hello`
 app.get('/api/hello', async (req, res) => {
-    fs.readFile(path.resolve(__dirname, "dest", 'hallo.json'), 'utf8', (err, data) => {
-        if (err) {
-            return res.status(500).send('Fehler beim Laden der hallo.json');
-        }
+    try {
+        const response = await axios.get(`${API_BASE_URL}/hallo.json`);
+        const data = JSON.stringify(response.data);
 
-        const etag = crypto.createHash('md5').update(data).digest('hex'); // Erstelle einen Hash als ETag
+        const etag = crypto.createHash('md5').update(data).digest('hex');
 
         if (req.headers['if-none-match'] === etag) {
-            return res.status(304).end(); // Client kann gecachte Version verwenden
+            return res.status(304).end();
         }
 
         res.setHeader('ETag', etag);
-        res.setHeader('Cache-Control', 'public, max-age=3600'); // 1 Stunde Cache
-        res.json(JSON.parse(data));
-    });
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.json(response.data);
+    } catch (error) {
+        console.error('Fehler beim Laden der hallo.json:', error.message);
+        res.status(500).send('Fehler beim Laden der hallo.json');
+    }
 });
 
 // SPA
