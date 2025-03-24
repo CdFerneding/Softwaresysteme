@@ -53,4 +53,4 @@ async function build() {
 
 build();
 
-// Epic hint by ChatGPT for fse-extra, which allows for recursive copy
+// ChatGPT used for hash related logic (and placing it into the master.html). Corrected fs calls and recursion logic.

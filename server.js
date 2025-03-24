@@ -94,3 +94,4 @@ ports.forEach(port => {
 });
 
 // ChatGPT for List of Ports (and forEach implementation)
+// ChatGPT for ETags,  axios fetches, implementation of reading hash from config.file
