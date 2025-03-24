@@ -36,7 +36,7 @@ app.get(`/${hash}/*`, (req, res) => {
 // API-Route für `/api/home`
 app.get('/api/home', async (req, res) => {
     try {
-        const response = await axios.get(`${API_BASE_URL}/index.json`);
+        const response = await axios.get(`http://localhost/${hash}/index.json`);
         const data = JSON.stringify(response.data);
 
         const etag = crypto.createHash('md5').update(data).digest('hex');
@@ -57,7 +57,7 @@ app.get('/api/home', async (req, res) => {
 // API-Route für `/api/hello`
 app.get('/api/hello', async (req, res) => {
     try {
-        const response = await axios.get(`${API_BASE_URL}/hallo.json`);
+        const response = await axios.get(`http://localhost/${hash}/hallo.json`);
         const data = JSON.stringify(response.data);
 
         const etag = crypto.createHash('md5').update(data).digest('hex');
