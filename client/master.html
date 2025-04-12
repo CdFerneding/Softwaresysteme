@@ -1,18 +1,22 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
-    <meta charset="UTF-8">
-    <base href="/<hash>/">
-    <title>Single Page App</title>
+  <meta charset="UTF-8">
+  <title>Drawing Area with mouse events</title>
+  <link rel="stylesheet" href="static/css/style-draw.css">
 </head>
 <body>
-    <h1>Willkommen in meinem Reich</h1>
-    <nav class="nav">
-        <a href="/hallo" class="nav__link" data-link>Hallo Seite</a>
-        <a href="/" class="nav__link" data-link>Index Seite</a>
-    </nav>
-    ----------------------------------------
-    <div id="app"></div>
-    <script type="module" src="static/js/app.js"></script>
+
+  <h2>Drawing Area with mouse events</h2>
+
+  <div id="draw-area"></div>
+
+  <div id="info">Coordinates: x = -, y = -</div>
+  <ul id="list">
+    <strong>list:</strong>
+  </ul>
+
+  <script src="static/js/draw-logic.js"></script>
+
 </body>
 </html>

@@ -1,93 +1,91 @@
-# B1-confer
+# SS-confer
 
-
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
-
+## Installing & building
+get the project with 
 ```
-cd existing_repo
-git remote add origin https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git
-git branch -M main
-git push -uf origin main
+git clone https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git
+cd b1-confer
 ```
 
-## Integrate with your tools
+build the project with
+```
+docker-compose up --build
+```
+use the same to rebuild the repo
 
-- [ ] [Set up project integrations](https://gitlab.informatik.hs-augsburg.de/confer/b1-confer/-/settings/integrations)
-
-## Collaborate with your team
-
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+to stop the project
+```
+docker-compose down
+```
 
 ## Name
-Choose a self-explaining name for your project.
+Softwaresysteme Task2
 
 ## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### Task 2.1:
+Erstellen Sie eine HTML Seite auf der ein DIV mit einer grauen Hintergrundfarbe
+als Zeichenfläche sichtbar ist. Die Zeichenfläche soll eine Höhe und Breite von
+500px erhalten.
+- Immer wenn Sie auf dieser Fläche Ihre Maus bewegen, zeigen Sie in einem Bereich unterhalb der Fläche die Koordinaten des Mauszeigers relativ zur linken oberen Ecke des Zeichendivs an.
+- Wenn Sie auf die Fläche Klicken, fügen Sie einen Eintrag zu einer Punkteliste hinzu, die ebenfalls unterhalb der Zeichenfläche dargestellt wird
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+### Task 2.2:
+Erstellen Sie ein Framework zum Erstellen und Nutzen von Popup-Menüs. Sie müssen
+folgende Features umsetzten:
+- Sie können beliebig viele Instanzen des Menüs erstellen, indem Sie eine Funktion oder einen Konstruktor aufrufen. Die einzelnen Menü-Instanzen sollen unabhängig von einander funktionieren.
+- Jede Instanz soll einfach durch einen Methodenaufruf (show im Beispiel) an einer Stelle innerhalb des Browsers angezeigt werden können.
+- Wird ein Kontextmenü angezeigt, wird der Rest der Anwendung deaktiviert, d.h. Click-Events z.B. auf Links, die noch im Hintergrund sichtbar sind, sollen nur das Menü schließen, und nicht dem Link folgen.
+- Jedes Menü soll durch eine API einfach um Menüeinträge und Trennlinien ergänzt werden können.
+- Jeder Menüeintrag wird durch ein Objekt implementiert, dass eine Methode render besitzt. Diese Methode gibt ein DOM Objekt zurück, dass zur Darstellung des Eintrags genutzt wird.
+- Für jeden Menüeintrag ist es möglich die Funktionalität, die durch das Klicken auf den Menüeintrag ausgeführt wird, frei zu definieren.
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Unten finden Sie ein ausführliches Beispiel, wie so ein Menü zu nutzen ist.
+Hinweis: Sie werden das Kontextmenü für das Projekt im 4. Blatt benötigen. Dort
+wird erwartet, dass Sie die Funktionalität zur Verfügung haben. Sie dürfen das Kon-
+textmenü auch mit TypeScript umsetzen, falls Sie dies wollen, oder mit ES6, z.B. um
+Klassen zu verwenden.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+Menünutzung - Beispiel - „Pseudo-Code” ähnlich zu JavaScript
+```
+import menuApi from /* read how to use modules ;) */ ;
+function setupContextMenu ( menuApi ) {
+const menu = menuApi . createMenu () ;
+const mItem1 = menuApi . createItem ( " I 1 " , ( m ) = > {
+console . log ( " I 1 " ) ; // Imagine we would do something great here
+m . hide () ; // hide the menu , so m === menu
+}) ;
+const mItem2 = menuApi . createItem ( " I 2 " , () = > {
+console . log ( " I 2 " ) ; // Imagine we would do something great here as
+well
+}) ;
+const mT1 = menuApi . createSeparator () ;
+const mItem3 = menuApi . createItem ( " I 3 " , ( m ) = > {
+m . hide () ; // Here , we just want to hide the menu
+}) ;
+2
+m1 . addItems ( mItem1 , mItem2 ) ;
+m1 . addItem ( mT1 ) ;
+m1 . addItems ( mItem3 ) ;
+return menu ;
+}
+const menu = setupContextMenu ( menuApi ) ;
+domElement . addListener ( ’ click ’ , ( e ) = > {
+// do something to find the correct x , y values
+menu . show (x , y ) ;
+}) ;
+domElement2 . addListener ( ’ click ’ , ( e ) = > {
+// do something to find the correct x , y values
+const dynamicItem = menuApi . createItem ( " II 5 " , ( m ) = > {
+console . log ( " wow " ) ;
+m . hide () ;
+}) ;
+// Order after the call : I 1 , I 2 , dynamicItem , Sep , I 3
+menu . addItemAt ( dynamicItem , 2) ;
+menu . show (x , y ) ;
+menu . removeItem ( dynamicItem ) ;
+}) ;
+```
 
 ## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+- Conrad Ferneding
+- Initiale Logik von ChatGPT
