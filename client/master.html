@@ -1,11 +1,24 @@
 <!DOCTYPE html>
 <html lang="de">
+
 <head>
   <meta charset="UTF-8">
-  <title>Drawing Area with mouse events</title>
+  <title>Task 2</title>
   <link rel="stylesheet" href="static/css/style-draw.css">
+  <link rel="stylesheet" href="static/css/menu.css">
 </head>
+
 <body>
+
+  <button id="btn1">Menu</button>
+  <button id="btn2">Menu <em>(dynamic)</em></button>
+  <h3>Add a new menu item</h3>
+  <input type="text" id="newItemLabel" placeholder="Label eingeben">
+  <button id="addItemBtn">Add Item</button>
+  <button id="addSeparatorBtn">Add Seperator</button>
+  <br><br>
+  The menu items are currently logging Text in console as their functionality. <br>
+  <a href="https://www.w3schools.com/tags/ref_httpmessages.asp">Link for testing while in menu.</a>
 
   <h2>Drawing Area with mouse events</h2>
 
@@ -15,8 +28,81 @@
   <ul id="list">
     <strong>list:</strong>
   </ul>
-
+  <nav class="nav">
+    <a href="/hallo" class="nav__link" data-link>Hallo Seite</a>
+    <a href="/" class="nav__link" data-link>Index Seite</a>
+  </nav>
+  <div id="app"></div>
+  <script type="module" src="static/js/app.js"></script>
   <script src="static/js/draw-logic.js"></script>
+  <script type="module">
+    import menuApi from './static/js/menu.js';
 
+    function setupContextMenu(menuApi) {
+      const menu = menuApi.createMenu();
+      const mItem1 = menuApi.createItem("Rice", (m) => {
+        // Hier kann die FUnktionalitaet der Menue Items programmiert werden
+        console.log("Rice getting cooked");
+        m.hide();
+      });
+      const mItem2 = menuApi.createItem("Noodles", (m) => {
+        console.log("Noodles getting cooked");
+        const list = document.getElementById("list");
+        const li = document.createElement('li');
+        li.textContent = `Punkt bei (x = Noodles, y = Noodles)`;
+        list.appendChild(li);
+        m.hide();
+      });
+      const mT1 = menuApi.createSeparator();
+      const mItem3 = menuApi.createItem("Potatoes", (m) => {
+        // Kartoffeln machen nichts :D
+        // Wenn du eine Entscheidung treffen sollst, und du triffst keine, so ist das selbst eine Entscheidung 
+        m.hide();
+      });
+
+      menu.addItems(mItem1, mItem2);
+      menu.addItem(mT1);
+      menu.addItem(mItem3);
+
+      return menu;
+    }
+
+    const menu = setupContextMenu(menuApi);
+
+    // Menüeintrag hinzufügen durch den Nutzer
+    document.getElementById("addItemBtn").addEventListener("click", () => {
+      const label = document.getElementById("newItemLabel").value.trim();
+      if (label) {
+        const userItem = menuApi.createItem(label, (m) => {
+          console.log(`${label} was clicked`);
+          m.hide();
+        });
+        menu.addItem(userItem);
+        document.getElementById("newItemLabel").value = ""; // Eingabefeld leeren
+      }
+    });
+
+    // Trennlinie hinzufügen
+    document.getElementById("addSeparatorBtn").addEventListener("click", () => {
+      const sep = menuApi.createSeparator();
+      menu.addItem(sep);
+    });
+
+    document.getElementById("btn1").addEventListener("click", (e) => {
+      menu.show(e.pageX, e.pageY);
+    });
+
+    document.getElementById("btn2").addEventListener("click", (e) => {
+      const dynamicItem = menuApi.createItem("II 5", (m) => {
+        console.log("wow");
+        m.hide();
+      });
+      menu.addItemAt(dynamicItem, 2);
+      menu.show(e.pageX, e.pageY);
+      // Optional: nach dem Schließen entfernen
+      setTimeout(() => menu.removeItem(dynamicItem), 1000);
+    });
+  </script>
 </body>
+
 </html>

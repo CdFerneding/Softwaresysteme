@@ -92,4 +92,6 @@ menu . removeItem ( dynamicItem ) ;
 
 ## Authors and acknowledgment
 - Conrad Ferneding
-- Initiale Logik von ChatGPT
+- Skizzen und Erklärungen in 1.1 durch ChatGPT überprueft. 
+- Initiale Logik (2.2) von ChatGPT
+- menuApi Pseudocode von ChatGPT in menu.js übersetzt. Implementierung durch mich. 

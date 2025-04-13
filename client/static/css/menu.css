@@ -1,0 +1,27 @@
+.popup-menu {
+    position: absolute;
+    background: white;
+    border: 1px solid #ccc;
+    box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.2);
+    z-index: 1000;
+    min-width: 150px;
+    font-family: sans-serif;
+    padding: 5px 0;
+    border-radius: 4px;
+  }
+  
+  .popup-menu-item {
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+  
+  .popup-menu-item:hover {
+    background-color: #eee;
+  }
+  
+  .popup-menu-separator {
+    height: 1px;
+    background: #ccc;
+    margin: 5px 0;
+  }
+  
