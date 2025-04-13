@@ -1,8 +1,8 @@
 # B1-confer
 
-##Abgabe:
-##Blatt 1:
-###Install and Build
+## Abgabe:
+## Blatt 1:
+### Install and Build
 Repo:
 - git clone https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git
 Branch: main
@@ -33,18 +33,18 @@ Otherwise clone the repo and build the project using npm:
 
 Hint: Task 1-3 use the same commit, because package.json was lost in previous commits which is why npm is not working.
 
-###Aufgabe 1: 7b49a8e0f9026992516a0e9a5dcac96f7d9319ba
+### Aufgabe 1: 7b49a8e0f9026992516a0e9a5dcac96f7d9319ba
 Service is running on port 80, 4200 and 8080
 
-###Aufgabe 2: 7b49a8e0f9026992516a0e9a5dcac96f7d9319ba
+### Aufgabe 2: 7b49a8e0f9026992516a0e9a5dcac96f7d9319ba
 Manual solution through build.js script, which is triggerd by “npm run build”. 
 Docker compose is implemented at this stage as well. 
 
-###Aufgabe 3: 7b49a8e0f9026992516a0e9a5dcac96f7d9319ba
+### Aufgabe 3: 7b49a8e0f9026992516a0e9a5dcac96f7d9319ba
 Implemented docker-compose
 - git clone https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git //repo is internal, because public was not accessible; authentication needed
 
-###Aufgabe 4: a5bb2cd45c13bb4361d3dc961cb946bfd35d9f2c
+### Aufgabe 4: a5bb2cd45c13bb4361d3dc961cb946bfd35d9f2c
 
 For testing access to app.js (or other static files in “client”) use: 
 app.js: “http://localhost:80/<hash>/static/js/app.js”
