@@ -1,3 +1,6 @@
+Find this file on https://gitlab.informatik.hs-augsburg.de/confer/b1-confer on the Task 2 branch
+Hint: Task 1 is in the main branch. 
+
 # SS-confer
 
 ## Installing & building
@@ -10,13 +13,13 @@ git checkout Task2
 
 build the project with
 ```
-docker-compose up --build
+docker compose up --build
 ```
 use the same to rebuild the repo
 
 to stop the project
 ```
-docker-compose down
+docker compose down
 ```
 
 ## Name
