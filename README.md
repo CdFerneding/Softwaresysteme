@@ -36,7 +36,7 @@ als Zeichenfläche sichtbar ist. Die Zeichenfläche soll eine Höhe und Breite v
 - Immer wenn Sie auf dieser Fläche Ihre Maus bewegen, zeigen Sie in einem Bereich unterhalb der Fläche die Koordinaten des Mauszeigers relativ zur linken oberen Ecke des Zeichendivs an.
 - Wenn Sie auf die Fläche Klicken, fügen Sie einen Eintrag zu einer Punkteliste hinzu, die ebenfalls unterhalb der Zeichenfläche dargestellt wird
 
-### Task 2.3: commig: 586441522d5fe7e27f7e1e65aecd58ad0d29726b
+### Task 2.3: commit: 586441522d5fe7e27f7e1e65aecd58ad0d29726b
 Erstellen Sie ein Framework zum Erstellen und Nutzen von Popup-Menüs. Sie müssen
 folgende Features umsetzten:
 - Sie können beliebig viele Instanzen des Menüs erstellen, indem Sie eine Funktion oder einen Konstruktor aufrufen. Die einzelnen Menü-Instanzen sollen unabhängig von einander funktionieren.
