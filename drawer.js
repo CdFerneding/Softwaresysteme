@@ -1,6 +1,14 @@
 const canvasWidth = 1024, canvasHeight = 768;
 const HANDLE_SIZE = 6;
 const HANDLE_COLOR = 'blue'; // as a variable, the color will be easy to recode
+const colorMap = {
+    transparent: "transparent",
+    red: "#ff0000",
+    green: "#00ff00",
+    yellow: "#ffff00",
+    blue: "#0000ff",
+    black: "#000000"
+};
 class Point2D {
     constructor(x, y) {
         this.x = x;
@@ -9,7 +17,24 @@ class Point2D {
 }
 class AbstractShape {
     constructor() {
+        this._fillColor = "transparent";
+        this._strokeColor = "black";
         this.id = AbstractShape.counter++;
+        this.fillColor = "transparent";
+        this._strokeColor = "black";
+    }
+    // extension to use colors for shapes
+    get fillColor() {
+        return this._fillColor;
+    }
+    set fillColor(color) {
+        this._fillColor = color;
+    }
+    get strokeColor() {
+        return this._strokeColor;
+    }
+    set strokeColor(color) {
+        this._strokeColor = color;
     }
 }
 AbstractShape.counter = 0;
@@ -55,6 +80,9 @@ class Line extends AbstractShape {
         ctx.beginPath();
         ctx.moveTo(this.from.x, this.from.y);
         ctx.lineTo(this.to.x, this.to.y);
+        // color logic
+        ctx.fill();
+        ctx.strokeStyle = this.strokeColor;
         ctx.stroke();
         if (selected) {
             drawHandles(ctx, this.getHandles());
@@ -117,6 +145,10 @@ class Circle extends AbstractShape {
     draw(ctx, selected) {
         ctx.beginPath();
         ctx.arc(this.center.x, this.center.y, this.radius, 0, 2 * Math.PI);
+        // color logic
+        ctx.fillStyle = this.fillColor;
+        ctx.strokeStyle = this.strokeColor;
+        ctx.fill();
         ctx.stroke();
         if (selected) {
             drawHandles(ctx, this.getHandles());
@@ -155,7 +187,12 @@ class Rectangle extends AbstractShape {
     }
     draw(ctx, selected) {
         ctx.beginPath();
-        ctx.strokeRect(this.from.x, this.from.y, this.to.x - this.from.x, this.to.y - this.from.y);
+        // replaced "strokeRect" func with "rect"
+        ctx.rect(this.from.x, this.from.y, this.to.x - this.from.x, this.to.y - this.from.y);
+        // color logic
+        ctx.fillStyle = this.fillColor;
+        ctx.strokeStyle = this.strokeColor;
+        ctx.fill();
         ctx.stroke();
         if (selected) {
             drawHandles(ctx, this.getHandles());
@@ -197,6 +234,10 @@ class Triangle extends AbstractShape {
         ctx.lineTo(this.p2.x, this.p2.y);
         ctx.lineTo(this.p3.x, this.p3.y);
         ctx.lineTo(this.p1.x, this.p1.y);
+        // color logic
+        ctx.fillStyle = this.fillColor;
+        ctx.strokeStyle = this.strokeColor;
+        ctx.fill();
         ctx.stroke();
         if (selected) {
             drawHandles(ctx, this.getHandles());
@@ -435,6 +476,9 @@ class Canvas {
     clearSelection() {
         this.selectedShapeIds.clear();
     }
+    getSelectedShapes() {
+        return Array.from(this.selectedShapeIds).map(id => this.shapes[id]);
+    }
     setSelectedShape(shape) {
         this.selectedShapeIds.clear();
         this.selectedShapeIds.add(shape.id);
@@ -448,6 +492,11 @@ class Canvas {
         menu.style.left = `${x}px`;
         menu.style.top = `${y}px`;
         menu.style.display = "block";
+        const fillSelect = document.getElementById("fillColorSelect");
+        const strokeSelect = document.getElementById("strokeColorSelect");
+        fillSelect.value = "";
+        strokeSelect.value = "";
+        // could be extended to show the current color of the selected shape (could get weird, when many are selected).
     }
     hideContextMenu() {
         const menu = document.getElementById("contextMenu");
@@ -458,6 +507,25 @@ class Canvas {
             delete this.shapes[id];
         });
         this.clearSelection();
+        this.draw();
+    }
+    // add coloring
+    setFillColorForSelection(color) {
+        for (let id of this.selectedShapeIds) {
+            const shape = this.shapes[id];
+            if (shape instanceof AbstractShape) {
+                shape.fillColor = color;
+            }
+        }
+        this.draw();
+    }
+    setStrokeColorForSelection(color) {
+        for (let id of this.selectedShapeIds) {
+            const shape = this.shapes[id];
+            if (shape instanceof AbstractShape) {
+                shape.strokeColor = color;
+            }
+        }
         this.draw();
     }
 }
@@ -506,13 +574,30 @@ function init() {
     // new SelectionFactory(canvas) SelectionFactory can only be added after the Canvas was created!
     // Therefore adding a dynamic function addTool to ToolArea
     toolArea.addTool(new SelectionFactory(canvas));
-    document.getElementById("deleteSelected").addEventListener("click", () => {
+    // context menu listener
+    const deleteBtn = document.getElementById("deleteSelected");
+    const fillSelect = document.getElementById("fillColorSelect");
+    const strokeSelect = document.getElementById("strokeColorSelect");
+    deleteBtn.addEventListener("click", () => {
         canvas.deleteSelectedShapes();
         canvas.hideContextMenu();
     });
-    // clicking outside the menu should close the menu
-    document.addEventListener("click", () => {
+    fillSelect.addEventListener("change", () => {
+        const color = colorMap[fillSelect.value];
+        canvas.setFillColorForSelection(color);
         canvas.hideContextMenu();
+    });
+    strokeSelect.addEventListener("change", () => {
+        const color = colorMap[strokeSelect.value];
+        canvas.setStrokeColorForSelection(color);
+        canvas.hideContextMenu();
+    });
+    document.addEventListener("click", (e) => {
+        // verstecke nur, wenn NICHT ins Kontextmenü geklickt wurde
+        const contextMenu = document.getElementById("contextMenu");
+        if (!contextMenu.contains(e.target)) {
+            canvas.hideContextMenu();
+        }
     });
 }
 // helper function

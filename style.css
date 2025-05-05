@@ -28,3 +28,13 @@
 #events {
     display: none;
 }
+
+
+#contextMenu {
+    list-style-type: none;
+    padding-left: 0;
+    margin: 0;
+}
+#contextMenu li {
+    list-style-type: none;
+}

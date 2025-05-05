@@ -2,6 +2,14 @@
 const canvasWidth = 1024, canvasHeight = 768;
 const HANDLE_SIZE = 6;
 const HANDLE_COLOR = 'blue'; // as a variable, the color will be easy to recode
+const colorMap = {
+    transparent: "transparent",
+    red: "#ff0000",
+    green: "#00ff00",
+    yellow: "#ffff00",
+    blue: "#0000ff",
+    black: "#000000"
+};
 
 interface ShapeFactory {
     label: string;
@@ -20,8 +28,31 @@ class Point2D {
 class AbstractShape {
     private static counter: number = 0;
     readonly id: number;
+
+    private _fillColor: string = "transparent";
+    private _strokeColor: string = "black";
+
     constructor() {
         this.id = AbstractShape.counter++;
+        this.fillColor = "transparent";
+        this._strokeColor = "black";
+    }
+
+    // extension to use colors for shapes
+    get fillColor(): string {
+        return this._fillColor;
+    }
+
+    set fillColor(color: string) {
+        this._fillColor = color;
+    }
+
+    get strokeColor(): string {
+        return this._strokeColor;
+    }
+
+    set strokeColor(color: string) {
+        this._strokeColor = color;
     }
 }
 abstract class AbstractFactory<T extends Shape> {
@@ -74,6 +105,11 @@ class Line extends AbstractShape implements Shape {
         ctx.beginPath();
         ctx.moveTo(this.from.x, this.from.y);
         ctx.lineTo(this.to.x, this.to.y);
+
+        // color logic
+        ctx.fill();
+        ctx.strokeStyle = this.strokeColor;
+    
         ctx.stroke();
         if (selected) {
             drawHandles(ctx, this.getHandles());
@@ -141,7 +177,14 @@ class Circle extends AbstractShape implements Shape {
     draw(ctx: CanvasRenderingContext2D, selected: boolean) {
         ctx.beginPath();
         ctx.arc(this.center.x,this.center.y,this.radius,0,2*Math.PI);
+        
+        // color logic
+        ctx.fillStyle = this.fillColor; 
+        ctx.strokeStyle = this.strokeColor; 
+        ctx.fill();
+
         ctx.stroke();
+
         if (selected) {
             drawHandles(ctx, this.getHandles());
         }
@@ -183,8 +226,14 @@ class Rectangle extends AbstractShape implements Shape {
 
     draw(ctx: CanvasRenderingContext2D, selected: boolean) {
         ctx.beginPath();
-        ctx.strokeRect(this.from.x, this.from.y,
-            this.to.x - this.from.x, this.to.y - this.from.y);
+
+        // replaced "strokeRect" func with "rect"
+        ctx.rect(this.from.x, this.from.y, this.to.x - this.from.x, this.to.y - this.from.y);
+        
+        // color logic
+        ctx.fillStyle = this.fillColor; 
+        ctx.strokeStyle = this.strokeColor; 
+        ctx.fill();
         ctx.stroke();
         
         if (selected) {
@@ -227,6 +276,12 @@ class Triangle extends AbstractShape implements Shape {
         ctx.lineTo(this.p2.x, this.p2.y);
         ctx.lineTo(this.p3.x, this.p3.y);
         ctx.lineTo(this.p1.x, this.p1.y);
+        
+        // color logic
+        ctx.fillStyle = this.fillColor; 
+        ctx.strokeStyle = this.strokeColor; 
+        ctx.fill();
+        
         ctx.stroke();
         if (selected) {
             drawHandles(ctx, this.getHandles());
@@ -513,6 +568,10 @@ class Canvas implements ShapeManager {
         this.selectedShapeIds.clear();
     }
     
+    getSelectedShapes(): Shape[] {
+        return Array.from(this.selectedShapeIds).map(id => this.shapes[id]);
+    }
+
     setSelectedShape(shape: Shape): void {
         this.selectedShapeIds.clear();
         this.selectedShapeIds.add(shape.id);
@@ -528,6 +587,12 @@ class Canvas implements ShapeManager {
         menu.style.left = `${x}px`;
         menu.style.top = `${y}px`;
         menu.style.display = "block";
+        
+        const fillSelect = document.getElementById("fillColorSelect") as HTMLSelectElement;
+        const strokeSelect = document.getElementById("strokeColorSelect") as HTMLSelectElement;
+        fillSelect.value = "";
+        strokeSelect.value = "";
+        // could be extended to show the current color of the selected shape (could get weird, when many are selected).
     }
     hideContextMenu(): void {
         const menu = document.getElementById("contextMenu");
@@ -541,6 +606,25 @@ class Canvas implements ShapeManager {
         this.draw();
     }
 
+    // add coloring
+    setFillColorForSelection(color: string): void {
+        for (let id of this.selectedShapeIds) {
+            const shape = this.shapes[id];
+            if (shape instanceof AbstractShape) {
+                shape.fillColor = color;
+            }
+        }
+        this.draw();
+    }
+    setStrokeColorForSelection(color: string): void {
+        for (let id of this.selectedShapeIds) {
+            const shape = this.shapes[id];
+            if (shape instanceof AbstractShape) {
+                shape.strokeColor = color;
+            }
+        }
+        this.draw();
+    }
 }
 
 function init() {
@@ -588,13 +672,35 @@ function init() {
     // new SelectionFactory(canvas) SelectionFactory can only be added after the Canvas was created!
     // Therefore adding a dynamic function addTool to ToolArea
     toolArea.addTool(new SelectionFactory(canvas));
-    document.getElementById("deleteSelected").addEventListener("click", () => {
+
+    // context menu listener
+    const deleteBtn = document.getElementById("deleteSelected");
+    const fillSelect = document.getElementById("fillColorSelect") as HTMLSelectElement;
+    const strokeSelect = document.getElementById("strokeColorSelect") as HTMLSelectElement;
+
+    deleteBtn.addEventListener("click", () => {
         canvas.deleteSelectedShapes();
         canvas.hideContextMenu();
     });
-    // clicking outside the menu should close the menu
-    document.addEventListener("click", () => {
+
+    fillSelect.addEventListener("change", () => {
+        const color = colorMap[fillSelect.value];
+        canvas.setFillColorForSelection(color);
         canvas.hideContextMenu();
+    });
+
+    strokeSelect.addEventListener("change", () => {
+        const color = colorMap[strokeSelect.value];
+        canvas.setStrokeColorForSelection(color);
+        canvas.hideContextMenu();
+    });
+
+    document.addEventListener("click", (e) => {
+        // verstecke nur, wenn NICHT ins Kontextmenü geklickt wurde
+        const contextMenu = document.getElementById("contextMenu");
+        if (!contextMenu.contains(e.target as Node)) {
+            canvas.hideContextMenu();
+        }
     });
 }
 
