@@ -369,7 +369,7 @@ class Canvas {
     constructor(canvasDomElement, toolarea) {
         this.shapes = {};
         // vars for selection
-        this.selectedShapeId = null;
+        // private selectedShapeId: number = null; // artefact from before implementing ctrl key logic
         this.selectedShapeIds = new Set();
         this.ctx = canvasDomElement.getContext("2d");
         canvasDomElement.addEventListener("mousemove", createMouseHandler("handleMouseMove"));
@@ -385,7 +385,7 @@ class Canvas {
                     if (e.button === 0 && ss) {
                         const m = ss[methodName];
                         // This in the shapeFactory should be the factory itself.
-                        m.call(ss, x, y);
+                        m.call(ss, x, y, e.altKey, e.ctrlKey);
                     }
                 }
             };
@@ -401,8 +401,9 @@ class Canvas {
         this.ctx.fillStyle = 'black';
         for (let id in this.shapes) {
             const shape = this.shapes[id];
-            const isSelected = shape.id === this.selectedShapeId;
-            this.shapes[id].draw(this.ctx, isSelected);
+            // make use of the selectedShapeIds to make the multiple selection logic work 
+            const isSelected = this.selectedShapeIds.has(shape.id);
+            shape.draw(this.ctx, isSelected);
         }
         return this;
     }
@@ -423,10 +424,11 @@ class Canvas {
         return Object.values(this.shapes);
     }
     clearSelection() {
-        this.selectedShapeId = null;
+        this.selectedShapeIds.clear();
     }
     setSelectedShape(shape) {
-        this.selectedShapeId = shape.id;
+        this.selectedShapeIds.clear();
+        this.selectedShapeIds.add(shape.id);
     }
     addToSelection(shape) {
         this.selectedShapeIds.add(shape.id);
