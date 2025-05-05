@@ -16,9 +16,11 @@ Use “git checkout <SHA1>” to switch between commits/tasks.
 
 ### Aufgabe 1: 11b06fed7677302d8c7533170343fe171c0374f3
 Selection possible with "Auswahl" and/or the pressing for alt/ctrl for requested functionality (overlapping selection / multiple selection). 
+Currently the alt key has a higher priority than the ctrl key. 
 
 ### Aufgabe 2: #
-
+Functionality delete selection. Right-clicking on the canvas while a shape / shapes is/are selected will open a context menu to remove them from the canvas ("Auswahl löschen").
+To cancel the process of removing the selecting the context menu can be closed by clicking outside the menu box. 
 
 ### Aufgabe 3: #
 

@@ -458,6 +458,17 @@ class Canvas implements ShapeManager {
                 }
             }
         }
+
+        // event listener for contex menu (initial: delete selection)
+        canvasDomElement.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            const x = e.pageX;
+            const y = e.pageY;
+        
+            if (this.selectedShapeIds.size > 0) {
+                this.showContextMenu(x, y);
+            }
+        });
     }
 
     draw(): this {
@@ -510,6 +521,26 @@ class Canvas implements ShapeManager {
     addToSelection(shape: Shape): void {
         this.selectedShapeIds.add(shape.id);
     }
+
+    // delete selection implementation with context menu
+    showContextMenu(x: number, y: number): void {
+        const menu = document.getElementById("contextMenu");
+        menu.style.left = `${x}px`;
+        menu.style.top = `${y}px`;
+        menu.style.display = "block";
+    }
+    hideContextMenu(): void {
+        const menu = document.getElementById("contextMenu");
+        menu.style.display = "none";
+    }
+    public deleteSelectedShapes(): void {
+        this.selectedShapeIds.forEach(id => {
+            delete this.shapes[id];
+        });
+        this.clearSelection();
+        this.draw();
+    }
+
 }
 
 function init() {
@@ -557,6 +588,14 @@ function init() {
     // new SelectionFactory(canvas) SelectionFactory can only be added after the Canvas was created!
     // Therefore adding a dynamic function addTool to ToolArea
     toolArea.addTool(new SelectionFactory(canvas));
+    document.getElementById("deleteSelected").addEventListener("click", () => {
+        canvas.deleteSelectedShapes();
+        canvas.hideContextMenu();
+    });
+    // clicking outside the menu should close the menu
+    document.addEventListener("click", () => {
+        canvas.hideContextMenu();
+    });
 }
 
 // helper function
