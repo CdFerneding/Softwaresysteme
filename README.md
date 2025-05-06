@@ -33,6 +33,6 @@ Implemented Coloring and corresponding options in the context menu (with separat
 The initial empty "" is hardcoded currently. The saparator is hardcoded in html and not implemented dynamically (as was the last part of Task2) as that is easier and still provides all required functionality.  
 For another Separator, copy pasting works fine. 
 
-### Aufgabe 4: #
+### Aufgabe 4: f48e2786eb9e48d89107a40fe2e52545bed73b50
 The ordering is being done in the Canvas class through the shapeOrder var, when adding, removing, selecting and drawing shapes. This shouldn't be slower than the old solution as that used an array as well, but didn't orderly delete and add shapes to the list.  
 Corresponding functions for the manual ordering, with their respective listener / context menu entry, have been added. 
