@@ -483,6 +483,7 @@ class Canvas implements ShapeManager {
     // vars for selection
     // private selectedShapeId: number = null; // artefact from before implementing ctrl key logic
     private selectedShapeIds: Set<number> = new Set();
+    private shapeOrder: number[] = [];  // Z-Order
 
     constructor(canvasDomElement: HTMLCanvasElement,
                 toolarea: ToolArea) {
@@ -533,12 +534,13 @@ class Canvas implements ShapeManager {
         this.ctx.fillRect(0, 0, canvasWidth, canvasHeight);
         this.ctx.stroke();
 
-        // draw shapes
+        // draw shapes in order, instead of random shape set (by id)
         this.ctx.fillStyle = 'black';
-        for (let id in this.shapes) {
+        for (const id of this.shapeOrder) {
             const shape = this.shapes[id];
+            if (!shape) continue; // for security, as I forgot to implement the new shapeOrder everywhere at one point
             // make use of the selectedShapeIds to make the multiple selection logic work 
-            const isSelected = this.selectedShapeIds.has(shape.id);
+            const isSelected = this.selectedShapeIds.has(id);
             shape.draw(this.ctx, isSelected);
         }
         return this;
@@ -546,17 +548,19 @@ class Canvas implements ShapeManager {
 
     addShape(shape: Shape, redraw: boolean = true): this {
         this.shapes[shape.id] = shape;
+        this.shapeOrder.push(shape.id);
         return redraw ? this.draw() : this;
     }
 
     removeShape(shape: Shape, redraw: boolean = true): this {
-        const id = shape.id;
-        delete  this.shapes[id];
+        delete this.shapes[shape.id];
+        this.shapeOrder = this.shapeOrder.filter(id => id !== shape.id);
         return redraw ? this.draw() : this;
     }
 
     removeShapeWithId(id: number, redraw: boolean = true): this {
-        delete  this.shapes[id];
+        delete this.shapes[id];
+        this.shapeOrder = this.shapeOrder.filter(_id => _id !== id);
         return redraw ? this.draw() : this;
     }
 
@@ -601,6 +605,7 @@ class Canvas implements ShapeManager {
     public deleteSelectedShapes(): void {
         this.selectedShapeIds.forEach(id => {
             delete this.shapes[id];
+            this.shapeOrder = this.shapeOrder.filter(_id => _id !== id);  // <--- hier ergänzen!
         });
         this.clearSelection();
         this.draw();
@@ -623,6 +628,20 @@ class Canvas implements ShapeManager {
                 shape.strokeColor = color;
             }
         }
+        this.draw();
+    }
+
+    // Z-Order
+    moveSelectionToFront(): void {
+        const idsToMove = Array.from(this.selectedShapeIds);
+        this.shapeOrder = this.shapeOrder.filter(id => !this.selectedShapeIds.has(id));
+        this.shapeOrder.push(...idsToMove);
+        this.draw();
+    }
+    moveSelectionToBack(): void {
+        const idsToMove = Array.from(this.selectedShapeIds);
+        this.shapeOrder = this.shapeOrder.filter(id => !this.selectedShapeIds.has(id));
+        this.shapeOrder.unshift(...idsToMove);
         this.draw();
     }
 }
@@ -677,6 +696,8 @@ function init() {
     const deleteBtn = document.getElementById("deleteSelected");
     const fillSelect = document.getElementById("fillColorSelect") as HTMLSelectElement;
     const strokeSelect = document.getElementById("strokeColorSelect") as HTMLSelectElement;
+    const bringToFrontBtn = document.getElementById("bringToFront");
+    const sendToBackBtn = document.getElementById("sendToBack");
 
     deleteBtn.addEventListener("click", () => {
         canvas.deleteSelectedShapes();
@@ -701,6 +722,15 @@ function init() {
         if (!contextMenu.contains(e.target as Node)) {
             canvas.hideContextMenu();
         }
+    });
+
+    bringToFrontBtn.addEventListener("click", () => {
+        canvas.moveSelectionToFront();
+        canvas.hideContextMenu();
+    });
+    sendToBackBtn.addEventListener("click", () => {
+        canvas.moveSelectionToBack();
+        canvas.hideContextMenu();
     });
 }
 
