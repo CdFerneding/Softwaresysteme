@@ -1,5 +1,5 @@
-Find this file on https://gitlab.informatik.hs-augsburg.de/confer/b1-confer on the Task 2 branch
-Hint: Task 1 is in the main branch. 
+Find this file on https://gitlab.informatik.hs-augsburg.de/confer/b1-confer on the Task 2 branch  
+Hint: Task 1 is in the main branch. (For updating since permissions for Professor were previously incorrect.)
 
 # SS-confer
 
