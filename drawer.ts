@@ -11,6 +11,16 @@ const colorMap = {
     black: "#000000"
 };
 
+// Event Sourcing
+type CanvasEvent =
+    | { type: "add"; shape: Shape }
+    | { type: "remove"; shapeId: number }
+    | { type: "select"; shapeIds: number[] }
+    | { type: "clearSelection" }
+    | { type: "fillColor"; shapeIds: number[]; color: string }
+    | { type: "strokeColor"; shapeIds: number[]; color: string }
+    | { type: "zOrder"; shapeIds: number[]; direction: "front" | "back" };
+
 interface ShapeFactory {
     label: string;
     handleMouseDown(x: number, y: number);
@@ -21,9 +31,10 @@ interface Shape {
     readonly id: number;
     draw(ctx: CanvasRenderingContext2D, selected: boolean);
     contains(x: number, y: number): boolean;
+    clone(): this; // clone method for event sourcing
 }
 class Point2D {
-    constructor(readonly x: number, readonly y: number) {}
+    constructor(readonly x: number, readonly y: number) { }
 }
 class AbstractShape {
     private static counter: number = 0;
@@ -32,8 +43,14 @@ class AbstractShape {
     private _fillColor: string = "transparent";
     private _strokeColor: string = "black";
 
-    constructor() {
-        this.id = AbstractShape.counter++;
+    constructor(id?: number) {
+        // fix "events don't remember cloned shapes" problem
+        // by using a static counter for the id, if no id is given
+        if (typeof id === "number") {
+            this.id = id;
+        } else {
+            this.id = AbstractShape.counter++;
+        }
         this.fillColor = "transparent";
         this._strokeColor = "black";
     }
@@ -54,13 +71,18 @@ class AbstractShape {
     set strokeColor(color: string) {
         this._strokeColor = color;
     }
+
+    clone(): this {
+        // placeholder
+        throw new Error("clone() not implemented");
+    }
 }
 abstract class AbstractFactory<T extends Shape> {
     private from: Point2D;
     private tmpTo: Point2D;
     private tmpShape: T;
 
-    constructor(readonly shapeManager: ShapeManager) {}
+    constructor(readonly shapeManager: ShapeManager) { }
 
     abstract createShape(from: Point2D, to: Point2D): T;
 
@@ -73,7 +95,7 @@ abstract class AbstractFactory<T extends Shape> {
         if (this.tmpShape) {
             this.shapeManager.removeShapeWithId(this.tmpShape.id, false);
         }
-        this.shapeManager.addShape(this.createShape(this.from, new Point2D(x,y)));
+        this.shapeManager.addShape(this.createShape(this.from, new Point2D(x, y)), false);
         this.from = undefined;
 
     }
@@ -84,21 +106,32 @@ abstract class AbstractFactory<T extends Shape> {
             return;
         }
         if (!this.tmpTo || (this.tmpTo.x !== x || this.tmpTo.y !== y)) {
-            this.tmpTo = new Point2D(x,y);
+            this.tmpTo = new Point2D(x, y);
             if (this.tmpShape) {
                 // remove the old temp line, if there was one
                 this.shapeManager.removeShapeWithId(this.tmpShape.id, false);
             }
             // adds a new temp line
-            this.tmpShape = this.createShape(this.from, new Point2D(x,y));
+            this.tmpShape = this.createShape(this.from, new Point2D(x, y));
             this.shapeManager.addShape(this.tmpShape);
         }
     }
 
 }
 class Line extends AbstractShape implements Shape {
-    constructor(readonly from: Point2D, readonly to: Point2D){
-        super();
+    constructor(readonly from: Point2D, readonly to: Point2D, id?: number) {
+        super(id);
+    }
+
+    clone(): this {
+        const copy = new Line(
+            new Point2D(this.from.x, this.from.y),
+            new Point2D(this.to.x, this.to.y),
+            this.id
+        );
+        copy.fillColor = this.fillColor;
+        copy.strokeColor = this.strokeColor;
+        return copy as this;
     }
 
     draw(ctx: CanvasRenderingContext2D, selected: boolean) {
@@ -109,7 +142,7 @@ class Line extends AbstractShape implements Shape {
         // color logic
         ctx.fill();
         ctx.strokeStyle = this.strokeColor;
-    
+
         ctx.stroke();
         if (selected) {
             drawHandles(ctx, this.getHandles());
@@ -117,8 +150,8 @@ class Line extends AbstractShape implements Shape {
     }
     getHandles(): { x: number; y: number }[] {
         return [
-          { x: this.from.x, y: this.from.y },
-          { x: this.to.x, y: this.to.y },
+            { x: this.from.x, y: this.from.y },
+            { x: this.to.x, y: this.to.y },
         ];
     }
     contains(x: number, y: number): boolean {
@@ -126,21 +159,21 @@ class Line extends AbstractShape implements Shape {
         const tolerance = 5; // pixels
         return distToSegment <= tolerance;
     }
-    
+
     private static pointToSegmentDistance(p1: Point2D, p2: Point2D, p: Point2D): number {
         const A = p.x - p1.x;
         const B = p.y - p1.y;
         const C = p2.x - p1.x;
         const D = p2.y - p1.y;
-    
+
         const dot = A * C + B * D;
         const len_sq = C * C + D * D;
         let param = -1;
         if (len_sq !== 0) // in case of 0 length line
             param = dot / len_sq;
-    
+
         let xx, yy;
-    
+
         if (param < 0) {
             xx = p1.x;
             yy = p1.y;
@@ -151,17 +184,17 @@ class Line extends AbstractShape implements Shape {
             xx = p1.x + param * C;
             yy = p1.y + param * D;
         }
-    
+
         const dx = p.x - xx;
         const dy = p.y - yy;
         return Math.sqrt(dx * dx + dy * dy);
     }
 }
-class LineFactory extends  AbstractFactory<Line> implements ShapeFactory {
+class LineFactory extends AbstractFactory<Line> implements ShapeFactory {
 
     public label: string = "Linie";
 
-    constructor(shapeManager: ShapeManager){
+    constructor(shapeManager: ShapeManager) {
         super(shapeManager);
     }
 
@@ -171,16 +204,28 @@ class LineFactory extends  AbstractFactory<Line> implements ShapeFactory {
 
 }
 class Circle extends AbstractShape implements Shape {
-    constructor(readonly center: Point2D, readonly radius: number){
-        super();
+    constructor(readonly center: Point2D, readonly radius: number, id?: number) {
+        super(id);
     }
+
+    clone(): this {
+        const copy = new Circle(
+            new Point2D(this.center.x, this.center.y),
+            this.radius,
+            this.id
+        );
+        copy.fillColor = this.fillColor;
+        copy.strokeColor = this.strokeColor;
+        return copy as this;
+    }
+
     draw(ctx: CanvasRenderingContext2D, selected: boolean) {
         ctx.beginPath();
-        ctx.arc(this.center.x,this.center.y,this.radius,0,2*Math.PI);
-        
+        ctx.arc(this.center.x, this.center.y, this.radius, 0, 2 * Math.PI);
+
         // color logic
-        ctx.fillStyle = this.fillColor; 
-        ctx.strokeStyle = this.strokeColor; 
+        ctx.fillStyle = this.fillColor;
+        ctx.strokeStyle = this.strokeColor;
         ctx.fill();
 
         ctx.stroke();
@@ -192,8 +237,8 @@ class Circle extends AbstractShape implements Shape {
 
     getHandles(): { x: number; y: number }[] {
         return [
-          { x: this.center.x, y: this.center.y },
-          { x: this.center.x + this.radius, y: this.center.y },
+            { x: this.center.x, y: this.center.y },
+            { x: this.center.x + this.radius, y: this.center.y },
         ];
     }
     contains(x: number, y: number): boolean {
@@ -202,10 +247,10 @@ class Circle extends AbstractShape implements Shape {
         return dx * dx + dy * dy <= this.radius * this.radius;
     }
 }
-class CircleFactory extends AbstractFactory<Circle> implements ShapeFactory{
+class CircleFactory extends AbstractFactory<Circle> implements ShapeFactory {
     public label: string = "Kreis";
 
-    constructor(shapeManager: ShapeManager){
+    constructor(shapeManager: ShapeManager) {
         super(shapeManager);
     }
 
@@ -220,8 +265,19 @@ class CircleFactory extends AbstractFactory<Circle> implements ShapeFactory{
     }
 }
 class Rectangle extends AbstractShape implements Shape {
-    constructor(readonly from: Point2D, readonly to: Point2D) {
-        super();
+    constructor(readonly from: Point2D, readonly to: Point2D, id?: number) {
+        super(id);
+    }
+
+    clone(): this {
+        const copy = new Rectangle(
+            new Point2D(this.from.x, this.from.y),
+            new Point2D(this.to.x, this.to.y),
+            this.id
+        );
+        copy.fillColor = this.fillColor;
+        copy.strokeColor = this.strokeColor;
+        return copy as this;
     }
 
     draw(ctx: CanvasRenderingContext2D, selected: boolean) {
@@ -229,13 +285,13 @@ class Rectangle extends AbstractShape implements Shape {
 
         // replaced "strokeRect" func with "rect"
         ctx.rect(this.from.x, this.from.y, this.to.x - this.from.x, this.to.y - this.from.y);
-        
+
         // color logic
-        ctx.fillStyle = this.fillColor; 
-        ctx.strokeStyle = this.strokeColor; 
+        ctx.fillStyle = this.fillColor;
+        ctx.strokeStyle = this.strokeColor;
         ctx.fill();
         ctx.stroke();
-        
+
         if (selected) {
             drawHandles(ctx, this.getHandles());
         }
@@ -243,8 +299,8 @@ class Rectangle extends AbstractShape implements Shape {
 
     getHandles(): { x: number; y: number }[] {
         return [
-          { x: this.from.x, y: this.from.y },
-          { x: this.to.x, y: this.to.y}
+            { x: this.from.x, y: this.from.y },
+            { x: this.to.x, y: this.to.y }
         ];
     }
     contains(x: number, y: number): boolean {
@@ -255,9 +311,9 @@ class Rectangle extends AbstractShape implements Shape {
         return x >= x1 && x <= x2 && y >= y1 && y <= y2;
     }
 }
-class RectangleFactory extends AbstractFactory<Rectangle> implements ShapeFactory{
+class RectangleFactory extends AbstractFactory<Rectangle> implements ShapeFactory {
     public label: string = "Rechteck";
-    constructor(shapeManager: ShapeManager){
+    constructor(shapeManager: ShapeManager) {
         super(shapeManager);
     }
 
@@ -267,21 +323,34 @@ class RectangleFactory extends AbstractFactory<Rectangle> implements ShapeFactor
 }
 class Triangle extends AbstractShape implements Shape {
 
-    constructor(readonly p1: Point2D, readonly p2: Point2D, readonly p3: Point2D) {
-        super();
+    constructor(readonly p1: Point2D, readonly p2: Point2D, readonly p3: Point2D, id?: number) {
+        super(id);
     }
+
+    clone(): this {
+        const copy = new Triangle(
+            new Point2D(this.p1.x, this.p1.y),
+            new Point2D(this.p2.x, this.p2.y),
+            new Point2D(this.p3.x, this.p3.y),
+            this.id
+        );
+        copy.fillColor = this.fillColor;
+        copy.strokeColor = this.strokeColor;
+        return copy as this;
+    }
+
     draw(ctx: CanvasRenderingContext2D, selected: boolean) {
         ctx.beginPath();
         ctx.moveTo(this.p1.x, this.p1.y);
         ctx.lineTo(this.p2.x, this.p2.y);
         ctx.lineTo(this.p3.x, this.p3.y);
         ctx.lineTo(this.p1.x, this.p1.y);
-        
+
         // color logic
-        ctx.fillStyle = this.fillColor; 
-        ctx.strokeStyle = this.strokeColor; 
+        ctx.fillStyle = this.fillColor;
+        ctx.strokeStyle = this.strokeColor;
         ctx.fill();
-        
+
         ctx.stroke();
         if (selected) {
             drawHandles(ctx, this.getHandles());
@@ -289,23 +358,23 @@ class Triangle extends AbstractShape implements Shape {
     }
     getHandles(): { x: number; y: number }[] {
         return [
-          { x: this.p1.x, y: this.p1.y },
-          { x: this.p2.x, y: this.p2.y},
-          { x: this.p3.x, y: this.p3.y}
+            { x: this.p1.x, y: this.p1.y },
+            { x: this.p2.x, y: this.p2.y },
+            { x: this.p3.x, y: this.p3.y }
         ];
     }
     contains(x: number, y: number): boolean {
         const { p1, p2, p3 } = this;
         const area = (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
-    
+
         const s = ((p1.x - x) * (p2.y - p1.y) - (p2.x - p1.x) * (p1.y - y)) / area;
         const t = ((p3.x - p1.x) * (p1.y - y) - (p1.x - x) * (p3.y - p1.y)) / area;
-    
+
         const u = 1 - s - t;
         return s >= 0 && t >= 0 && u >= 0 && s <= 1 && t <= 1 && u <= 1;
     }
 }
-class TriangleFactory implements ShapeFactory{
+class TriangleFactory implements ShapeFactory {
     public label: string = "Dreieck";
 
     private from: Point2D;
@@ -314,13 +383,13 @@ class TriangleFactory implements ShapeFactory{
     private thirdPoint: Point2D;
     private tmpShape: Triangle;
 
-    constructor(readonly shapeManager: ShapeManager) {}
+    constructor(readonly shapeManager: ShapeManager) { }
 
     handleMouseDown(x: number, y: number) {
         if (this.tmpShape) {
             this.shapeManager.removeShapeWithId(this.tmpShape.id, false);
             this.shapeManager.addShape(
-                new Triangle(this.from, this.tmpTo, new Point2D(x,y)));
+                new Triangle(this.from, this.tmpTo, new Point2D(x, y)), false);
             this.from = undefined;
             this.tmpTo = undefined;
             this.tmpLine = undefined;
@@ -336,8 +405,8 @@ class TriangleFactory implements ShapeFactory{
         if (this.tmpLine) {
             this.shapeManager.removeShapeWithId(this.tmpLine.id, false);
             this.tmpLine = undefined;
-            this.tmpTo = new Point2D(x,y);
-            this.thirdPoint = new Point2D(x,y);
+            this.tmpTo = new Point2D(x, y);
+            this.thirdPoint = new Point2D(x, y);
             this.tmpShape = new Triangle(this.from, this.tmpTo, this.thirdPoint);
             this.shapeManager.addShape(this.tmpShape);
         }
@@ -351,7 +420,7 @@ class TriangleFactory implements ShapeFactory{
 
         if (this.tmpShape) { // second point already defined, update temp triangle
             if (!this.thirdPoint || (this.thirdPoint.x !== x || this.thirdPoint.y !== y)) {
-                this.thirdPoint = new Point2D(x,y);
+                this.thirdPoint = new Point2D(x, y);
                 if (this.tmpShape) {
                     // remove the old temp line, if there was one
                     this.shapeManager.removeShapeWithId(this.tmpShape.id, false);
@@ -362,7 +431,7 @@ class TriangleFactory implements ShapeFactory{
             }
         } else { // no second point fixed, update tmp line
             if (!this.tmpTo || (this.tmpTo.x !== x || this.tmpTo.y !== y)) {
-                this.tmpTo = new Point2D(x,y);
+                this.tmpTo = new Point2D(x, y);
                 if (this.tmpLine) {
                     // remove the old temp line, if there was one
                     this.shapeManager.removeShapeWithId(this.tmpLine.id, false);
@@ -374,13 +443,13 @@ class TriangleFactory implements ShapeFactory{
         }
     }
 }
-class SelectionFactory implements ShapeFactory{
+class SelectionFactory implements ShapeFactory {
     public label: string = "Auswahl";
 
     private overlappingShapes: Shape[] = [];
     private overlapIndex: number = 0
 
-    constructor(private shapeManager: Canvas){}
+    constructor(private shapeManager: Canvas) { }
     handleMouseDown(x: number, y: number, altKey: boolean = false, ctrlKey: boolean = false) {
         const hits = this.shapeManager.getAllShapes().filter(s => s.contains(x, y));
 
@@ -412,7 +481,7 @@ class SelectionFactory implements ShapeFactory{
 
         this.shapeManager.draw();
     }
-    
+
     handleMouseUp(x: number, y: number) {
         // do nothing
     }
@@ -478,15 +547,22 @@ interface ShapeManager {
 }
 class Canvas implements ShapeManager {
     private ctx: CanvasRenderingContext2D;
-    private shapes: {[p: number]: Shape} = {};
-    
+    private shapes: { [p: number]: Shape } = {};
+
     // vars for selection
     // private selectedShapeId: number = null; // artefact from before implementing ctrl key logic
     private selectedShapeIds: Set<number> = new Set();
     private shapeOrder: number[] = [];  // Z-Order
 
-    constructor(canvasDomElement: HTMLCanvasElement,
-                toolarea: ToolArea) {
+    // param for redrawing events while not logging them again
+    public isReplaying: boolean = false;
+
+    constructor(
+        canvasDomElement: HTMLCanvasElement,
+        toolarea: ToolArea,
+        private eventLog?: EventLog, // Event Sourcing
+        private timelineContainer?: HTMLElement
+    ) {
         this.ctx = canvasDomElement.getContext("2d");
         canvasDomElement.addEventListener("mousemove",
             createMouseHandler("handleMouseMove"));
@@ -520,7 +596,7 @@ class Canvas implements ShapeManager {
             e.preventDefault();
             const x = e.pageX;
             const y = e.pageY;
-        
+
             if (this.selectedShapeIds.size > 0) {
                 this.showContextMenu(x, y);
             }
@@ -549,18 +625,28 @@ class Canvas implements ShapeManager {
     addShape(shape: Shape, redraw: boolean = true): this {
         this.shapes[shape.id] = shape;
         this.shapeOrder.push(shape.id);
+        if (!redraw && this.eventLog && !this.isReplaying) {
+            // if we do not redraw, we log the event
+            this.eventLog.log({ type: "add", shape: shape.clone() });
+            this.renderEventUI();
+        }
         return redraw ? this.draw() : this;
     }
 
     removeShape(shape: Shape, redraw: boolean = true): this {
         delete this.shapes[shape.id];
         this.shapeOrder = this.shapeOrder.filter(id => id !== shape.id);
+        if (!redraw && this.eventLog && !this.isReplaying) {
+            this.eventLog.log({ type: "remove", shapeId: shape.id });
+            this.renderEventUI();
+        }
         return redraw ? this.draw() : this;
     }
 
     removeShapeWithId(id: number, redraw: boolean = true): this {
         delete this.shapes[id];
         this.shapeOrder = this.shapeOrder.filter(_id => _id !== id);
+        // No logging because only for iterative drawing remove (? right :thinking:)
         return redraw ? this.draw() : this;
     }
 
@@ -570,8 +656,12 @@ class Canvas implements ShapeManager {
 
     clearSelection(): void {
         this.selectedShapeIds.clear();
+        if (this.eventLog && !this.isReplaying) {
+            this.eventLog.log({ type: "clearSelection" });
+        }
+        this.renderEventUI();
     }
-    
+
     getSelectedShapes(): Shape[] {
         return Array.from(this.selectedShapeIds).map(id => this.shapes[id]);
     }
@@ -579,10 +669,18 @@ class Canvas implements ShapeManager {
     setSelectedShape(shape: Shape): void {
         this.selectedShapeIds.clear();
         this.selectedShapeIds.add(shape.id);
+        if (this.eventLog && !this.isReplaying) {
+            this.eventLog.log({ type: "select", shapeIds: [shape.id] });
+            this.renderEventUI();
+        }
     }
 
     addToSelection(shape: Shape): void {
         this.selectedShapeIds.add(shape.id);
+        if (this.eventLog && !this.isReplaying) {
+            this.eventLog.log({ type: "select", shapeIds: Array.from(this.selectedShapeIds) });
+            this.renderEventUI();
+        }
     }
 
     // delete selection implementation with context menu
@@ -591,7 +689,7 @@ class Canvas implements ShapeManager {
         menu.style.left = `${x}px`;
         menu.style.top = `${y}px`;
         menu.style.display = "block";
-        
+
         const fillSelect = document.getElementById("fillColorSelect") as HTMLSelectElement;
         const strokeSelect = document.getElementById("strokeColorSelect") as HTMLSelectElement;
         fillSelect.value = "";
@@ -605,7 +703,11 @@ class Canvas implements ShapeManager {
     public deleteSelectedShapes(): void {
         this.selectedShapeIds.forEach(id => {
             delete this.shapes[id];
-            this.shapeOrder = this.shapeOrder.filter(_id => _id !== id);  // <--- hier ergänzen!
+            this.shapeOrder = this.shapeOrder.filter(_id => _id !== id);
+            if (this.eventLog && !this.isReplaying) {
+                this.eventLog.log({ type: "remove", shapeId: id });
+                this.renderEventUI();
+            }
         });
         this.clearSelection();
         this.draw();
@@ -613,20 +715,32 @@ class Canvas implements ShapeManager {
 
     // add coloring
     setFillColorForSelection(color: string): void {
+        const ids: number[] = [];
         for (let id of this.selectedShapeIds) {
             const shape = this.shapes[id];
             if (shape instanceof AbstractShape) {
                 shape.fillColor = color;
+                ids.push(id);
             }
+        }
+        if (ids.length > 0 && this.eventLog && !this.isReplaying) {
+            this.eventLog.log({ type: "fillColor", shapeIds: ids, color });
+            this.renderEventUI();
         }
         this.draw();
     }
     setStrokeColorForSelection(color: string): void {
+        const ids: number[] = [];
         for (let id of this.selectedShapeIds) {
             const shape = this.shapes[id];
             if (shape instanceof AbstractShape) {
                 shape.strokeColor = color;
+                ids.push(id);
             }
+        }
+        if (ids.length > 0 && this.eventLog && !this.isReplaying) {
+            this.eventLog.log({ type: "strokeColor", shapeIds: ids, color });
+            this.renderEventUI();
         }
         this.draw();
     }
@@ -636,17 +750,95 @@ class Canvas implements ShapeManager {
         const idsToMove = Array.from(this.selectedShapeIds);
         this.shapeOrder = this.shapeOrder.filter(id => !this.selectedShapeIds.has(id));
         this.shapeOrder.push(...idsToMove);
+        if (this.eventLog && idsToMove.length > 0 && !this.isReplaying) {
+            this.eventLog.log({ type: "zOrder", shapeIds: idsToMove, direction: "front" });
+            this.renderEventUI();
+        }
         this.draw();
     }
     moveSelectionToBack(): void {
         const idsToMove = Array.from(this.selectedShapeIds);
         this.shapeOrder = this.shapeOrder.filter(id => !this.selectedShapeIds.has(id));
         this.shapeOrder.unshift(...idsToMove);
+        if (this.eventLog && idsToMove.length > 0 && !this.isReplaying) {
+            this.eventLog.log({ type: "zOrder", shapeIds: idsToMove, direction: "back" });
+            this.renderEventUI();
+        }
         this.draw();
+    }
+
+    // Method to reset/clear canvas 
+    reset(): void {
+        this.shapes = {};
+        this.shapeOrder = [];
+        this.selectedShapeIds.clear();
+    }
+
+    // rendering Events on the timeline
+    private renderEventUI(): void {
+        if (this.timelineContainer && this.eventLog) {
+            renderEventStream(this.timelineContainer, this.eventLog, this);
+        }
+    }
+}
+
+// Class for logging/saving executed events 
+class EventLog {
+    private events: CanvasEvent[] = [];
+
+    log(event: CanvasEvent): void {
+        this.events.push(event);
+    }
+
+    getEvents(): CanvasEvent[] {
+        return this.events;
+    }
+
+    replayUntil(index: number, canvas: Canvas): void {
+        canvas.isReplaying = true;
+        canvas.reset(); // lösche Shapes + Auswahl
+        for (let i = 0; i <= index; i++) {
+            this.apply(canvas, this.events[i]);
+        }
+        canvas.draw();
+        canvas.isReplaying = false;
+    }
+
+    private apply(canvas: Canvas, e: CanvasEvent): void {
+        switch (e.type) {
+            case "add": canvas.addShape(e.shape, false); break;
+            case "remove": canvas.removeShapeWithId(e.shapeId, false); break;
+            case "select":
+                canvas.clearSelection();
+                e.shapeIds.forEach(id => canvas.addToSelection(canvas.getAllShapes().find(s => s.id === id)));
+                break;
+            case "clearSelection": canvas.clearSelection(); break;
+            case "fillColor":
+                for (const id of e.shapeIds) {
+                    const shape = canvas.getAllShapes().find(s => s.id === id);
+                    if (shape instanceof AbstractShape) {
+                        shape.fillColor = e.color;
+                    }
+                }
+                break;
+            case "strokeColor":
+                for (const id of e.shapeIds) {
+                    const shape = canvas.getAllShapes().find(s => s.id === id);
+                    if (shape instanceof AbstractShape) {
+                        shape.strokeColor = e.color;
+                    }
+                }
+                break;
+            case "zOrder":
+                if (e.direction === "front") canvas.moveSelectionToFront();
+                else canvas.moveSelectionToBack();
+                break;
+        }
     }
 }
 
 function init() {
+    const timelineContainer = document.getElementById("eventStream");
     const canvasDomElm = document.getElementById("drawArea") as HTMLCanvasElement;
     const menu = document.getElementsByClassName("tools");
     // Problem here: Factories needs a way to create new Shapes, so they
@@ -658,10 +850,10 @@ function init() {
     let canvas: Canvas;
     const sm: ShapeManager = {
         addShape(s, rd) {
-            return canvas.addShape(s,rd);
+            return canvas.addShape(s, rd);
         },
-        removeShape(s,rd) {
-            return canvas.removeShape(s,rd);
+        removeShape(s, rd) {
+            return canvas.removeShape(s, rd);
         },
         removeShapeWithId(id, rd) {
             return canvas.removeShapeWithId(id, rd);
@@ -686,7 +878,8 @@ function init() {
         new TriangleFactory(sm)
     ];
     const toolArea = new ToolArea(shapesSelector, menu[0]);
-    canvas = new Canvas(canvasDomElm, toolArea);
+    const eventLog = new EventLog();
+    canvas = new Canvas(canvasDomElm, toolArea, eventLog, timelineContainer);
     canvas.draw();
     // new SelectionFactory(canvas) SelectionFactory can only be added after the Canvas was created!
     // Therefore adding a dynamic function addTool to ToolArea
@@ -738,6 +931,29 @@ function init() {
 function drawHandles(ctx: CanvasRenderingContext2D, points: { x: number; y: number }[]) {
     ctx.fillStyle = HANDLE_COLOR;
     for (const p of points) {
-      ctx.fillRect(p.x - HANDLE_SIZE / 2, p.y - HANDLE_SIZE / 2, HANDLE_SIZE, HANDLE_SIZE);
+        ctx.fillRect(p.x - HANDLE_SIZE / 2, p.y - HANDLE_SIZE / 2, HANDLE_SIZE, HANDLE_SIZE);
     }
+}
+
+function renderEventStream(container: HTMLElement, eventLog: EventLog, canvas: Canvas) {
+    container.innerHTML = ""; // clear previous render
+
+    const events = eventLog.getEvents();
+
+    events.forEach((event, index) => {
+        const div = document.createElement("div");
+        div.className = "event-entry";
+        div.style.border = "1px solid #ccc";
+        div.style.margin = "4px";
+        div.style.padding = "4px";
+        div.style.cursor = "pointer";
+
+        div.textContent = `${index}: ${event.type}`;
+
+        div.addEventListener("click", () => {
+            eventLog.replayUntil(index, canvas);
+        });
+
+        container.appendChild(div);
+    });
 }

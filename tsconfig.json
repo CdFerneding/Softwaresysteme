@@ -3,7 +3,8 @@
     "module": "es6",
     "target": "es2017",
     "lib": ["es2017", "dom"],
-    "sourceMap": true
+    "sourceMap": true,
+    "outDir": "./out"
   },
   "exclude": [
     "node_modules"
