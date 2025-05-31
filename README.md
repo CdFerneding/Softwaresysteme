@@ -26,7 +26,7 @@ Using the timeline is possible by clicking on a Event below the canvas. Logging 
 When logging add I initially stored a reference to the object (/the object itself). If that object would be edited and redrawn by the timeline, I would draw the reference! This may result in the object geting a color from the future. This can be fixed by logging a clone instead of the object reference. Storing a reference led to the problem of future actions not using to correct shape id, leading to an error. Therefore adding the id as a shape parameter for all shapes.  
 Edit: When selecting a already selected shape, "select" should not be printed again in the timeline.  
 
-### Aufgabe 2: Moving Shapes: 
+### Aufgabe 2: Moving Shapes: 875c10229aac0dfc5d697e285e9b1630135b3c2b
 Moving shape functionality is inside the Canvas constructor as event listeners.  
 This task (/moving ONE shape) was basically a one-shot by GitHub copilot. Major adjustments needed in order to move mulitple shapes.  
 Issue: Just selecting a shape will print the events remove and add (in the same location). While this is not technically an issue, this will spam events, when there shouldn't be.  
