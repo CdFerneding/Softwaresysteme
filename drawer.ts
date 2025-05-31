@@ -20,7 +20,7 @@ type CanvasEvent =
     | { type: "fillColor"; shapeIds: number[]; color: string }
     | { type: "strokeColor"; shapeIds: number[]; color: string }
     | { type: "zOrder"; shapeIds: number[]; direction: "front" | "back" }
-    | { type: "move"; shapes: Shape[]; origins: Point2D[]; destinations: Point2D[] };
+    | { type: "move"; shapes: Shape[]; origins: Point2D[]; destinations: Point2D[]; strokeColors?: string[]; fillColors?: string[] };
 
 interface ShapeFactory {
     label: string;
@@ -30,6 +30,8 @@ interface ShapeFactory {
 }
 interface Shape {
     readonly id: number;
+    fillColor: string;
+    strokeColor: string;
     draw(ctx: CanvasRenderingContext2D, selected: boolean);
     contains(x: number, y: number): boolean;
     clone(): this; // clone method for event sourcing
@@ -697,11 +699,15 @@ class Canvas implements ShapeManager {
                     const shapes = this.draggedShapes.map(({ shape }) => shape.clone());
                     const origins = this.draggedShapes.map(({ origin }) => origin);
                     const destinations = origins.map(origin => new Point2D(origin.x + dx, origin.y + dy));
+                    const strokeColors = shapes.map(shape => shape.strokeColor);
+                    const fillColors = shapes.map(shape => shape.fillColor);
                     this.eventLog.log({
                         type: "move",
                         shapes,
                         origins,
-                        destinations
+                        destinations,
+                        strokeColors,
+                        fillColors
                     });
                     this.renderEventUI();
                 }
@@ -934,7 +940,11 @@ class EventLog {
 
     private apply(canvas: Canvas, e: CanvasEvent): void {
         switch (e.type) {
-            case "add": canvas.addShape(e.shape, false); break;
+            case "add": 
+                e.shape.fillColor = "transparent"; // default colors
+                e.shape.strokeColor = "black";
+                canvas.addShape(e.shape, false); 
+                break;
             case "remove": canvas.removeShapeWithId(e.shapeId, false); break;
             case "select":
                 canvas.clearSelection();
@@ -964,6 +974,8 @@ class EventLog {
             case "move":
                 e.shapes.forEach((shape, i) => {
                     canvas.removeShapeWithId(shape.id, true);
+                    shape.fillColor = e.fillColors[i];
+                    shape.strokeColor = e.strokeColors[i];
                     canvas.addShape(shape, true);
                 });
                 break;
