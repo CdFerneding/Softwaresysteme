@@ -26,10 +26,10 @@ Using the timeline is possible by clicking on a Event below the canvas. Logging 
 When logging add I initially stored a reference to the object (/the object itself). If that object would be edited and redrawn by the timeline, I would draw the reference! This may result in the object geting a color from the future. This can be fixed by logging a clone instead of the object reference. Storing a reference led to the problem of future actions not using to correct shape id, leading to an error. Therefore adding the id as a shape parameter for all shapes.  
 Edit: When selecting a already selected shape, "select" should not be printed again in the timeline.  
 Issue: fill and stroke color operate on the reference of a shape as well. 
-    Explanation & Solution: When moving (or adding) a shape in Task 4.2 it could  get a color from the future, therefore adding stroke- and fillColor for the interface Shape (and move Event) as well.  
+> Explanation & Solution: When moving (or adding) a shape in Task 4.2 it could  get a color from the future, therefore adding stroke- and fillColor for the interface Shape (and move Event) as well.  
 Issue: going back in time could mess up the use of the timeline in the future.  
-    Explanation & Solution: When going back in time and making new changes would make these changes at the end of the timeline, which doesn't make sense. Either log a "goBack" event for when the timeline is used or keep track of the current state and insert the shapes in the correct position in the CanvasEvents array.  
-    Solution: Ask Heidi on Monday if this is an issue worth fixing, as this does not break the functionality of the timeline (just making things weird).  
+> Explanation & Solution: When going back in time and making new changes would make these changes at the end of the timeline, which doesn't make sense. Either log a "goBack" event for when the timeline is used or keep track of the current state and insert the shapes in the correct position in the CanvasEvents array.  
+> Solution: Ask Heidi on Monday if this is an issue worth fixing, as this does not break the functionality of the timeline (just making things weird). (My opintion: could be an interesting fix, but going back was just a tool for testing not usage, therefor this is not a "bug" the user is concered with.)  
 
 ### Task 2: Moving Shapes: 875c10229aac0dfc5d697e285e9b1630135b3c2b
 Moving shape functionality is inside the Canvas constructor as event listeners.  
