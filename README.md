@@ -3,19 +3,23 @@
 ## Abgabe:
 ## Blatt 4:
 ### Install and Build
-Repo:
+Repo:  
 ```
 git clone https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git
 ```
-Branch: Task4
-
-Usage:
+Branch: Task4  
+  
+Setup:  
 ```
 git clone https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git 
 cd b1-confer
 git checkout Task4
-```
-Afterwards, simply open the index.html in a web-browser. 
+npm install 
+# npx tsc --init # (if trouble with tsconfig.json)
+npx tsc
+```  
+Usage:  
+Afterwards, simply open the index.html in a web-browser.  
 
 Git:
 Use “git checkout <SHA1>” to switch between commits/tasks. 
