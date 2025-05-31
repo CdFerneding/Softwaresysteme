@@ -19,7 +19,8 @@ type CanvasEvent =
     | { type: "clearSelection" }
     | { type: "fillColor"; shapeIds: number[]; color: string }
     | { type: "strokeColor"; shapeIds: number[]; color: string }
-    | { type: "zOrder"; shapeIds: number[]; direction: "front" | "back" };
+    | { type: "zOrder"; shapeIds: number[]; direction: "front" | "back" }
+    | { type: "move"; shapes: Shape[]; origins: Point2D[]; destinations: Point2D[] };
 
 interface ShapeFactory {
     label: string;
@@ -557,6 +558,13 @@ class Canvas implements ShapeManager {
     // param for redrawing events while not logging them again
     public isReplaying: boolean = false;
 
+    // drag&drop variables
+    private dragStart: Point2D = null; // start position of the drag
+    private dragShape: Shape | null = null; // shape that is currently being dragged
+    private draggedShapes: { shape: Shape, origin: Point2D }[] = null;
+    private isDragging: boolean = false; // flag to indicate if dragging is in progress
+    private dragOrigin: Point2D = null;
+
     constructor(
         canvasDomElement: HTMLCanvasElement,
         toolarea: ToolArea,
@@ -601,6 +609,111 @@ class Canvas implements ShapeManager {
                 this.showContextMenu(x, y);
             }
         });
+
+        // event listener for drag
+        canvasDomElement.addEventListener("mousedown", (e) => {
+            const x = e.pageX - canvasDomElement.offsetLeft;
+            const y = e.pageY - canvasDomElement.offsetTop;
+            if (toolarea.getSelectedShape() instanceof SelectionFactory) {
+                const selectedShapes = this.getSelectedShapes();
+                if (selectedShapes.length > 0 && selectedShapes.some(s => s.contains(x, y))) {
+                    this.isDragging = true;
+                    this.dragStart = new Point2D(x, y);
+                    this.dragOrigin = new Point2D(x, y);
+                    this.dragShape = selectedShapes[0]; // for single-shape logic, but not needed for multi
+                    // Store origins for all selected shapes
+                    this.draggedShapes = selectedShapes.map(shape => ({
+                        shape,
+                        origin: this.getShapeOrigin(shape)
+                    }));
+                }
+            }
+        });
+
+        // event listener for visual drag
+        canvasDomElement.addEventListener("mousemove", (e) => {
+            if (this.isDragging && this.draggedShapes) {
+                const x = e.pageX - canvasDomElement.offsetLeft;
+                const y = e.pageY - canvasDomElement.offsetTop;
+                const dx = x - this.dragStart.x;
+                const dy = y - this.dragStart.y;
+
+                // For each shape, remove and add a new one at the new position (preserving id)
+                this.draggedShapes = this.draggedShapes.map(({ shape, origin }) => {
+                    // Always get the latest shape instance by id
+                    const currentShape = this.shapes[shape.id];
+                    this.removeShape(currentShape, true);
+
+                    let newShape: Shape;
+                    if (currentShape instanceof Line) {
+                        newShape = new Line(
+                            new Point2D(currentShape.from.x + dx, currentShape.from.y + dy),
+                            new Point2D(currentShape.to.x + dx, currentShape.to.y + dy),
+                            currentShape.id
+                        );
+                    } else if (currentShape instanceof Rectangle) {
+                        newShape = new Rectangle(
+                            new Point2D(currentShape.from.x + dx, currentShape.from.y + dy),
+                            new Point2D(currentShape.to.x + dx, currentShape.to.y + dy),
+                            currentShape.id
+                        );
+                    } else if (currentShape instanceof Circle) {
+                        newShape = new Circle(
+                            new Point2D(currentShape.center.x + dx, currentShape.center.y + dy),
+                            currentShape.radius,
+                            currentShape.id
+                        );
+                    } else if (currentShape instanceof Triangle) {
+                        newShape = new Triangle(
+                            new Point2D(currentShape.p1.x + dx, currentShape.p1.y + dy),
+                            new Point2D(currentShape.p2.x + dx, currentShape.p2.y + dy),
+                            new Point2D(currentShape.p3.x + dx, currentShape.p3.y + dy),
+                            currentShape.id
+                        );
+                    }
+                    if (newShape instanceof AbstractShape && currentShape instanceof AbstractShape) {
+                        newShape.fillColor = currentShape.fillColor;
+                        newShape.strokeColor = currentShape.strokeColor;
+                    }
+                    this.addShape(newShape, true);
+
+                    // Return the new reference for the next move
+                    return { shape: newShape, origin };
+                });
+
+                this.dragStart = new Point2D(x, y);
+            }
+        });
+
+        // event listener for drpo
+        canvasDomElement.addEventListener("mouseup", (e) => {
+            if (this.isDragging && this.draggedShapes) {
+                const x = e.pageX - canvasDomElement.offsetLeft;
+                const y = e.pageY - canvasDomElement.offsetTop;
+                const dx = x - this.dragOrigin.x;
+                const dy = y - this.dragOrigin.y;
+
+                if ((dx !== 0 || dy !== 0) && this.eventLog && !this.isReplaying) {
+                    const shapes = this.draggedShapes.map(({ shape }) => shape.clone());
+                    const origins = this.draggedShapes.map(({ origin }) => origin);
+                    const destinations = origins.map(origin => new Point2D(origin.x + dx, origin.y + dy));
+                    this.eventLog.log({
+                        type: "move",
+                        shapes,
+                        origins,
+                        destinations
+                    });
+                    this.renderEventUI();
+                }
+
+                this.isDragging = false;
+                this.dragStart = null;
+                this.dragShape = null;
+                this.dragOrigin = null;
+                this.draggedShapes = null;
+            }
+        });
+
     }
 
     draw(): this {
@@ -667,17 +780,23 @@ class Canvas implements ShapeManager {
     }
 
     setSelectedShape(shape: Shape): void {
-        this.selectedShapeIds.clear();
-        this.selectedShapeIds.add(shape.id);
-        if (this.eventLog && !this.isReplaying) {
-            this.eventLog.log({ type: "select", shapeIds: [shape.id] });
-            this.renderEventUI();
+        // Only log if the selection actually changes
+        const wasSelected = this.selectedShapeIds.size === 1 && this.selectedShapeIds.has(shape.id);
+        if (!wasSelected) {
+            this.selectedShapeIds.clear();
+            this.selectedShapeIds.add(shape.id);
+            if (this.eventLog && !this.isReplaying) {
+                this.eventLog.log({ type: "select", shapeIds: [shape.id] });
+                this.renderEventUI();
+            }
         }
     }
 
     addToSelection(shape: Shape): void {
+        const before = Array.from(this.selectedShapeIds).sort().join(",");
         this.selectedShapeIds.add(shape.id);
-        if (this.eventLog && !this.isReplaying) {
+        const after = Array.from(this.selectedShapeIds).sort().join(",");
+        if (before !== after && this.eventLog && !this.isReplaying) {
             this.eventLog.log({ type: "select", shapeIds: Array.from(this.selectedShapeIds) });
             this.renderEventUI();
         }
@@ -780,6 +899,15 @@ class Canvas implements ShapeManager {
             renderEventStream(this.timelineContainer, this.eventLog, this);
         }
     }
+
+    // Helper to get the "origin" of a shape (e.g. top-left for rectangle, center for circle, etc.)
+    getShapeOrigin(shape: Shape): Point2D {
+        if (shape instanceof Line) return shape.from;
+        if (shape instanceof Rectangle) return shape.from;
+        if (shape instanceof Circle) return shape.center;
+        if (shape instanceof Triangle) return shape.p1;
+        return new Point2D(0, 0);
+    }
 }
 
 // Class for logging/saving executed events 
@@ -832,6 +960,12 @@ class EventLog {
             case "zOrder":
                 if (e.direction === "front") canvas.moveSelectionToFront();
                 else canvas.moveSelectionToBack();
+                break;
+            case "move":
+                e.shapes.forEach((shape, i) => {
+                    canvas.removeShapeWithId(shape.id, true);
+                    canvas.addShape(shape, true);
+                });
                 break;
         }
     }

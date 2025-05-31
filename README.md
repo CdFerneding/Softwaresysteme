@@ -21,14 +21,18 @@ Git:
 Use “git checkout <SHA1>” to switch between commits/tasks. 
 E.g. git checkout 11b06fed7677302d8c7533170343fe171c0374f3
 
-### Aufgabe 1: Event Sourcing - Timeline: 
+### Aufgabe 1: Event Sourcing - Timeline: efa5a5b0597af96e1e7ef3e71e6cc50fdb7ebb3b
 Using the timeline is possible by clicking on a Event below the canvas. Logging (and showing them in UI) events when they happen, while not logging when, when the Users goes back in time.  
-Edit: When logging add I initially stored a reference to the object (/the object itself). If that object would be edited and redrawn by the timeline, I would draw the reference! This may result in the object geting a color from the future. This can be fixed by logging a clone instead of the object reference.  
-Edit 2: Storing a reference led to the problem of future actions not using to correct shape id, leading to an error. Therefore adding the id as a shape parameter for all shapes.  
+When logging add I initially stored a reference to the object (/the object itself). If that object would be edited and redrawn by the timeline, I would draw the reference! This may result in the object geting a color from the future. This can be fixed by logging a clone instead of the object reference. Storing a reference led to the problem of future actions not using to correct shape id, leading to an error. Therefore adding the id as a shape parameter for all shapes.  
+Edit: When selecting a already selected shape, "select" should not be printed again in the timeline.  
 
 ### Aufgabe 2: Moving Shapes: 
-Functionality delete selection. Right-clicking on the canvas while a shape / shapes is/are selected will open a context menu to remove them from the canvas ("Auswahl löschen").  
-To cancel the process of removing the selecting the context menu can be closed by clicking outside the menu box. 
+Moving shape functionality is inside the Canvas constructor as event listeners.  
+This task (/moving ONE shape) was basically a one-shot by GitHub copilot. Major adjustments needed in order to move mulitple shapes.  
+Issue: Just selecting a shape will print the events remove and add (in the same location). While this is not technically an issue, this will spam events, when there shouldn't be.  
+Solutions: Adding a move event. This works similar to the add shape, but was still complicated, as mulitple new parameteres were necessary (string of origin, dest, while handling multiple shapes).  
+Hint for moving multiple shapes: remember that clicking on a shape to move it is also considered selection. Therefore, if wanting to move multiple shapes, ctrl will always need to be pressed. Though this is bad for the user experience it currently works. I will leave it like this.  
+Edit: Adjusted the visual for the timeline.  
 
 ## LLM usage  
 Using copilot for structure of the eventtype and explanations of specific behaviour. Otherwise first instance of all fixes.  

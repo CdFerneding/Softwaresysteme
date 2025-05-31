@@ -38,3 +38,28 @@
 #contextMenu li {
     list-style-type: none;
 }
+
+#mainRow {
+    display: flex;
+    align-items: flex-start;
+}
+
+#eventStream {
+    display: flex;
+    flex-direction: column;
+    margin-left: 16px;
+    min-width: 200px;
+    max-width: 400px;
+    height: 768px;           /* Match canvas height */
+    max-height: 768px;       /* Prevent overflow */
+    overflow-y: auto;
+    gap: 1px;
+}
+#eventStream .timeline-event {
+    padding: 4px 8px;
+    background: #f4f4f4;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    font-size: 14px;
+    cursor: pointer;
+}
