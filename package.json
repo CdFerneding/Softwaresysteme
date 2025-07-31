@@ -4,7 +4,13 @@
   "description": "Repo:\r - git clone https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git\r Branch: main\r Ports: 80, 4200, 8080",
   "main": "drawer.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "ts-node ./server.ts",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:client": "tsc -p tsconfig.client.json",
+    "build:assets": "node dest/server/build.js",
+    "build": "rimraf dest/ && npm run build:server && npm run build:client && npm run build:assets",
+    "start": "npm run build && node dest/server/server.js"
   },
   "repository": {
     "type": "git",
@@ -14,6 +20,20 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "typescript": "^5.8.3"
+    "@types/axios": "^0.9.36",
+    "@types/express": "^5.0.3",
+    "@types/fs-extra": "^11.0.4",
+    "@types/node": "^24.1.0",
+    "rimraf": "^6.0.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.8.3",
+    "undici-types": "^7.13.0"
+  },
+  "dependencies": {
+    "axios": "^1.11.0",
+    "crypto": "^1.0.1",
+    "express": "^5.1.0",
+    "fs-extra": "^11.3.0",
+    "start": "^5.1.0"
   }
 }

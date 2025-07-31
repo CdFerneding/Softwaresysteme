@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./dest/static/js",
+    "module": "esnext",
+    "moduleResolution": "node",
+    "target": "es2020"
+  },
+  "include": ["src/ts/**/*.ts"]
+}

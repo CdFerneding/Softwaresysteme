@@ -1,4 +1,3 @@
-
 const canvasWidth = 1024, canvasHeight = 768;
 const HANDLE_SIZE = 6;
 const HANDLE_COLOR = 'blue'; // as a variable, the color will be easy to recode
@@ -11,7 +10,6 @@ const colorMap = {
     black: "#000000"
 };
 
-// Event Sourcing
 type CanvasEvent =
     | { type: "add"; shape: Shape }
     | { type: "remove"; shapeId: number }
@@ -20,21 +18,21 @@ type CanvasEvent =
     | { type: "fillColor"; shapeIds: number[]; color: string }
     | { type: "strokeColor"; shapeIds: number[]; color: string }
     | { type: "zOrder"; shapeIds: number[]; direction: "front" | "back" }
-    | { type: "move"; shapes: Shape[]; origins: Point2D[]; destinations: Point2D[]; strokeColors?: string[]; fillColors?: string[] };
+    | { type: "move"; shapes: Shape[]; origins: Point2D[]; destinations: Point2D[]; strokeColors: string[]; fillColors: string[] };
 
 interface ShapeFactory {
     label: string;
-    handleMouseDown(x: number, y: number);
-    handleMouseUp(x: number, y: number);
-    handleMouseMove(x: number, y: number);
+    handleMouseDown(x: number, y: number): void;
+    handleMouseUp(x: number, y: number): void;
+    handleMouseMove(x: number, y: number): void;
 }
 interface Shape {
     readonly id: number;
     fillColor: string;
     strokeColor: string;
-    draw(ctx: CanvasRenderingContext2D, selected: boolean);
+    draw(ctx: CanvasRenderingContext2D, selected: boolean): void;
     contains(x: number, y: number): boolean;
-    clone(): this; // clone method for event sourcing
+    clone(): this;
 }
 class Point2D {
     constructor(readonly x: number, readonly y: number) { }
@@ -81,9 +79,9 @@ class AbstractShape {
     }
 }
 abstract class AbstractFactory<T extends Shape> {
-    private from: Point2D;
-    private tmpTo: Point2D;
-    private tmpShape: T;
+    private from?: Point2D;
+    private tmpTo?: Point2D;
+    private tmpShape?: T;
 
     constructor(readonly shapeManager: ShapeManager) { }
 
@@ -98,7 +96,9 @@ abstract class AbstractFactory<T extends Shape> {
         if (this.tmpShape) {
             this.shapeManager.removeShapeWithId(this.tmpShape.id, false);
         }
-        this.shapeManager.addShape(this.createShape(this.from, new Point2D(x, y)), false);
+        if (this.from) {
+            this.shapeManager.addShape(this.createShape(this.from, new Point2D(x, y)), false);
+        }
         this.from = undefined;
 
     }
@@ -380,19 +380,21 @@ class Triangle extends AbstractShape implements Shape {
 class TriangleFactory implements ShapeFactory {
     public label: string = "Dreieck";
 
-    private from: Point2D;
-    private tmpTo: Point2D;
-    private tmpLine: Line;
-    private thirdPoint: Point2D;
-    private tmpShape: Triangle;
+    private from?: Point2D;
+    private tmpTo?: Point2D;
+    private tmpLine?: Line;
+    private thirdPoint?: Point2D;
+    private tmpShape?: Triangle;
 
     constructor(readonly shapeManager: ShapeManager) { }
 
     handleMouseDown(x: number, y: number) {
         if (this.tmpShape) {
             this.shapeManager.removeShapeWithId(this.tmpShape.id, false);
-            this.shapeManager.addShape(
-                new Triangle(this.from, this.tmpTo, new Point2D(x, y)), false);
+            if (this.from && this.tmpTo) {
+                this.shapeManager.addShape(
+                    new Triangle(this.from, this.tmpTo, new Point2D(x, y)), false);
+            }
             this.from = undefined;
             this.tmpTo = undefined;
             this.tmpLine = undefined;
@@ -410,8 +412,10 @@ class TriangleFactory implements ShapeFactory {
             this.tmpLine = undefined;
             this.tmpTo = new Point2D(x, y);
             this.thirdPoint = new Point2D(x, y);
-            this.tmpShape = new Triangle(this.from, this.tmpTo, this.thirdPoint);
-            this.shapeManager.addShape(this.tmpShape);
+            if (this.from && this.tmpTo && this.thirdPoint) {
+                this.tmpShape = new Triangle(this.from, this.tmpTo, this.thirdPoint);
+                this.shapeManager.addShape(this.tmpShape);
+            }
         }
     }
 
@@ -428,9 +432,11 @@ class TriangleFactory implements ShapeFactory {
                     // remove the old temp line, if there was one
                     this.shapeManager.removeShapeWithId(this.tmpShape.id, false);
                 }
-                // adds a new temp triangle
-                this.tmpShape = new Triangle(this.from, this.tmpTo, this.thirdPoint);
-                this.shapeManager.addShape(this.tmpShape);
+                // adds a new temp triangle, only if from and tmpTo are defined
+                if (this.from && this.tmpTo && this.thirdPoint) {
+                    this.tmpShape = new Triangle(this.from, this.tmpTo, this.thirdPoint);
+                    this.shapeManager.addShape(this.tmpShape);
+                }
             }
         } else { // no second point fixed, update tmp line
             if (!this.tmpTo || (this.tmpTo.x !== x || this.tmpTo.y !== y)) {
@@ -496,7 +502,7 @@ class Shapes {
 }
 
 class ToolArea {
-    private selectedShape: ShapeFactory = undefined;
+    private selectedShape?: ShapeFactory;
     private domElms: HTMLElement[] = [];
     private shapesSelector: ShapeFactory[] = [];
 
@@ -535,6 +541,9 @@ class ToolArea {
     }
 
     getSelectedShape(): ShapeFactory {
+        if (!this.selectedShape) {
+            throw new Error("No shape factory is currently selected.");
+        }
         return this.selectedShape;
     }
 }
@@ -561,11 +570,11 @@ class Canvas implements ShapeManager {
     public isReplaying: boolean = false;
 
     // drag&drop variables
-    private dragStart: Point2D = null; // start position of the drag
+    private dragStart: Point2D | null = null; // start position of the drag
     private dragShape: Shape | null = null; // shape that is currently being dragged
-    private draggedShapes: { shape: Shape, origin: Point2D }[] = null;
+    private draggedShapes: { shape: Shape, origin: Point2D }[] | null = null;
     private isDragging: boolean = false; // flag to indicate if dragging is in progress
-    private dragOrigin: Point2D = null;
+    private dragOrigin: Point2D | null = null;
 
     constructor(
         canvasDomElement: HTMLCanvasElement,
@@ -573,7 +582,11 @@ class Canvas implements ShapeManager {
         private eventLog?: EventLog, // Event Sourcing
         private timelineContainer?: HTMLElement
     ) {
-        this.ctx = canvasDomElement.getContext("2d");
+        const ctx = canvasDomElement.getContext("2d");
+        if (!ctx) {
+            throw new Error("Failed to get 2D context from canvas element.");
+        }
+        this.ctx = ctx;
         canvasDomElement.addEventListener("mousemove",
             createMouseHandler("handleMouseMove"));
         canvasDomElement.addEventListener("mousedown",
@@ -582,7 +595,7 @@ class Canvas implements ShapeManager {
             createMouseHandler("handleMouseUp"));
 
         function createMouseHandler(methodName: string) {
-            return function (e) {
+            return function (this: HTMLCanvasElement, e: MouseEvent) {
                 e = e || window.event;
 
                 if ('object' === typeof e) {
@@ -593,7 +606,7 @@ class Canvas implements ShapeManager {
                     // if left mouse button is pressed,
                     // and if a tool is selected, do something
                     if (e.button === 0 && ss) {
-                        const m = ss[methodName];
+                        const m = (ss as any)[methodName] as Function;
                         // This in the shapeFactory should be the factory itself.
                         m.call(ss, x, y, e.altKey, e.ctrlKey);
                     }
@@ -634,7 +647,7 @@ class Canvas implements ShapeManager {
 
         // event listener for visual drag
         canvasDomElement.addEventListener("mousemove", (e) => {
-            if (this.isDragging && this.draggedShapes) {
+            if (this.isDragging && this.draggedShapes && this.dragStart) {
                 const x = e.pageX - canvasDomElement.offsetLeft;
                 const y = e.pageY - canvasDomElement.offsetTop;
                 const dx = x - this.dragStart.x;
@@ -646,7 +659,7 @@ class Canvas implements ShapeManager {
                     const currentShape = this.shapes[shape.id];
                     this.removeShape(currentShape, true);
 
-                    let newShape: Shape;
+                    let newShape: Shape | undefined = undefined;
                     if (currentShape instanceof Line) {
                         newShape = new Line(
                             new Point2D(currentShape.from.x + dx, currentShape.from.y + dy),
@@ -673,14 +686,19 @@ class Canvas implements ShapeManager {
                             currentShape.id
                         );
                     }
-                    if (newShape instanceof AbstractShape && currentShape instanceof AbstractShape) {
+                    if (newShape && newShape instanceof AbstractShape && currentShape instanceof AbstractShape) {
                         newShape.fillColor = currentShape.fillColor;
                         newShape.strokeColor = currentShape.strokeColor;
                     }
-                    this.addShape(newShape, true);
+                    if (newShape) {
+                        this.addShape(newShape, true);
 
-                    // Return the new reference for the next move
-                    return { shape: newShape, origin };
+                        // Return the new reference for the next move
+                        return { shape: newShape, origin };
+                    } else {
+                        // fallback: return the original shape if something went wrong
+                        return { shape: currentShape, origin };
+                    }
                 });
 
                 this.dragStart = new Point2D(x, y);
@@ -689,7 +707,7 @@ class Canvas implements ShapeManager {
 
         // event listener for drpo
         canvasDomElement.addEventListener("mouseup", (e) => {
-            if (this.isDragging && this.draggedShapes) {
+            if (this.isDragging && this.draggedShapes && this.dragOrigin) {
                 const x = e.pageX - canvasDomElement.offsetLeft;
                 const y = e.pageY - canvasDomElement.offsetTop;
                 const dx = x - this.dragOrigin.x;
@@ -811,10 +829,11 @@ class Canvas implements ShapeManager {
     // delete selection implementation with context menu
     showContextMenu(x: number, y: number): void {
         const menu = document.getElementById("contextMenu");
-        menu.style.left = `${x}px`;
-        menu.style.top = `${y}px`;
-        menu.style.display = "block";
-
+        if (menu) {
+            menu.style.left = `${x}px`;
+            menu.style.top = `${y}px`;
+            menu.style.display = "block";
+        }
         const fillSelect = document.getElementById("fillColorSelect") as HTMLSelectElement;
         const strokeSelect = document.getElementById("strokeColorSelect") as HTMLSelectElement;
         fillSelect.value = "";
@@ -823,7 +842,9 @@ class Canvas implements ShapeManager {
     }
     hideContextMenu(): void {
         const menu = document.getElementById("contextMenu");
-        menu.style.display = "none";
+        if (menu) {
+            menu.style.display = "none";
+        }
     }
     public deleteSelectedShapes(): void {
         this.selectedShapeIds.forEach(id => {
@@ -940,15 +961,20 @@ class EventLog {
 
     private apply(canvas: Canvas, e: CanvasEvent): void {
         switch (e.type) {
-            case "add": 
+            case "add":
                 e.shape.fillColor = "transparent"; // default colors
                 e.shape.strokeColor = "black";
-                canvas.addShape(e.shape, false); 
+                canvas.addShape(e.shape, false);
                 break;
             case "remove": canvas.removeShapeWithId(e.shapeId, false); break;
             case "select":
                 canvas.clearSelection();
-                e.shapeIds.forEach(id => canvas.addToSelection(canvas.getAllShapes().find(s => s.id === id)));
+                e.shapeIds.forEach(id => {
+                    const shape = canvas.getAllShapes().find(s => s.id === id);
+                    if (shape) {
+                        canvas.addToSelection(shape);
+                    }
+                });
                 break;
             case "clearSelection": canvas.clearSelection(); break;
             case "fillColor":
@@ -985,6 +1011,7 @@ class EventLog {
 
 function init() {
     const timelineContainer = document.getElementById("eventStream");
+    if (!timelineContainer) throw new Error("Timeline container not found");
     const canvasDomElm = document.getElementById("drawArea") as HTMLCanvasElement;
     const menu = document.getElementsByClassName("tools");
     // Problem here: Factories needs a way to create new Shapes, so they
@@ -1027,16 +1054,21 @@ function init() {
     const eventLog = new EventLog();
     canvas = new Canvas(canvasDomElm, toolArea, eventLog, timelineContainer);
     canvas.draw();
-    // new SelectionFactory(canvas) SelectionFactory can only be added after the Canvas was created!
+    // new SelectionFactory can only be added after the Canvas was created!
     // Therefore adding a dynamic function addTool to ToolArea
     toolArea.addTool(new SelectionFactory(canvas));
 
     // context menu listener
     const deleteBtn = document.getElementById("deleteSelected");
+    if (!deleteBtn) throw new Error("Delete button not found");
     const fillSelect = document.getElementById("fillColorSelect") as HTMLSelectElement;
+    if (!fillSelect) throw new Error("Fill color select not found");
     const strokeSelect = document.getElementById("strokeColorSelect") as HTMLSelectElement;
+    if (!strokeSelect) throw new Error("Stroke color select not found");
     const bringToFrontBtn = document.getElementById("bringToFront");
+    if (!bringToFrontBtn) throw new Error("Bring to front button not found");
     const sendToBackBtn = document.getElementById("sendToBack");
+    if (!sendToBackBtn) throw new Error("Send to back button not found");
 
     deleteBtn.addEventListener("click", () => {
         canvas.deleteSelectedShapes();
@@ -1044,13 +1076,13 @@ function init() {
     });
 
     fillSelect.addEventListener("change", () => {
-        const color = colorMap[fillSelect.value];
+        const color = colorMap[fillSelect.value as keyof typeof colorMap];
         canvas.setFillColorForSelection(color);
         canvas.hideContextMenu();
     });
 
     strokeSelect.addEventListener("change", () => {
-        const color = colorMap[strokeSelect.value];
+        const color = colorMap[strokeSelect.value as keyof typeof colorMap];
         canvas.setStrokeColorForSelection(color);
         canvas.hideContextMenu();
     });
@@ -1058,7 +1090,7 @@ function init() {
     document.addEventListener("click", (e) => {
         // verstecke nur, wenn NICHT ins Kontextmenü geklickt wurde
         const contextMenu = document.getElementById("contextMenu");
-        if (!contextMenu.contains(e.target as Node)) {
+        if (contextMenu && !contextMenu.contains(e.target as Node)) {
             canvas.hideContextMenu();
         }
     });

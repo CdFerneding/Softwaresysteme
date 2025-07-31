@@ -1,0 +1,13 @@
+<div class="login-container">
+    <h2>Login</h2>
+    <form id="loginForm" onsubmit="return handleLogin(event);">
+        <label for="username">Benutzername:</label>
+        <input type="text" id="username" name="username" required>
+
+        <label for="password">Passwort:</label>
+        <input type="password" id="password" name="password" required>
+
+        <button type="submit">Anmelden</button>
+    </form>
+    <p id="errorMessage" class="error-message"></p>
+</div>

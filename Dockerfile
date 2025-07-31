@@ -8,8 +8,8 @@ RUN npm ci
 
 COPY . .
 
-RUN npm run build
+#RUN npm run build
 
-EXPOSE 8080 4200 80
+EXPOSE 4200
 
 CMD ["npm", "run", "start"]
