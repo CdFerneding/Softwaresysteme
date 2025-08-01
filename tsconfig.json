@@ -3,10 +3,12 @@
     "target": "es2020",
     "strict": true,
     "esModuleInterop": true,
-    "skipLibCheck": true
-  },
-  "exclude": [
-    "node_modules",
-    "dest"
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  }, 
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.client.json" },
+    { "path": "./tsconfig.server.json" }
   ]
 }

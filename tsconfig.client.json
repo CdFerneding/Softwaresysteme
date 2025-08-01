@@ -1,21 +1,10 @@
+// tsconfig.client.json
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "outDir": "./dest/static/js",
-    "module": "esnext", // native ESM for browsers
+    "module": "es2020",
     "moduleResolution": "node",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "baseUrl": "src/ts",
-    "paths": {
-      "*": [
-        "*",
-        "./*"
-      ]
-    }
+    "outDir": "./dest/static/js"
   },
-  "include": [
-    "src/ts/**/*.ts"
-  ] // client-side TS sources
+  "include": ["src/ts/**/*.ts"]
 }

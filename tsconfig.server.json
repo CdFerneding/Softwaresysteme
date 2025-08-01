@@ -1,12 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "outDir": "./dest/server",
-    "module": "nodenext",          // Node.js ESM aware module format
+    "module": "nodenext",               // True ESM support for Node
     "moduleResolution": "nodenext",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true
+    "outDir": "./dest/server"
   },
-  "include": ["server.ts", "build.ts", "db.ts"]  // server-side TS sources
+  "include": ["server.ts", "build.ts", "db.ts"]
 }
