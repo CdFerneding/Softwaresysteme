@@ -1009,7 +1009,7 @@ class EventLog {
     }
 }
 
-function init() {
+export function init() {
     const timelineContainer = document.getElementById("eventStream");
     if (!timelineContainer) throw new Error("Timeline container not found");
     const canvasDomElm = document.getElementById("drawArea") as HTMLCanvasElement;

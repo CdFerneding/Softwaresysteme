@@ -1,22 +1,25 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
-    <title>Single Page App</title>
+    <title>Pain(t)</title>
     <link rel="stylesheet" href="/static/css/style.css" type="text/css" />
     <script type="module" src="/static/js/app.js"></script>
-    <script type="module" src="/static/js/drawer.js"></script>
 </head>
+
 <body>
-    <h1>paint together</h1>
+    <h1>Pain(t) together</h1>
     <nav class="nav">
         <a href="/" class="nav__link" data-link>Home</a>
         <a href="/login" class="nav__link" data-link>Login</a>
         <a href="/register" class="nav__link" data-link>Register</a>
-        <a href="/canvas" class="nav__link" data-link>Canvas</a>
+        <button id="logoutBtn" style="display:none;">Logout</button>
+
     </nav>
-    ----------------------------------------
+    -----------------------------------------------------------------------
     <div id="app"></div>
     <script type="module" src="static/js/app.js"></script>
 </body>
+
 </html>

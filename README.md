@@ -27,7 +27,15 @@ This task is concentrating on all setting up the project structure with SPWA and
 It is possible to set up an inheritance with tsconfig files using "extends".  
   
 The paths from the task have been setupp. Now only the logic from the login/register is left (i.e. a database saving the user credentials).  
-
+  
+Correct routing has been setup with an api/check path, that is able to verify the JWT of a user (necessary for home path / canvas). The checkk is done by comparing the secret token the JWT was generated with with the one the server stored in .env (handled with npm: jsonwebtoken). Added a .env file to store environment variables (specifically: the JWT Secret used by the server).  
+A register route/page was setup, with wich users can register into a sqlite3 database (npm: better-sqlite3), and storing hashed passwords. After a user registered he is redirected to /login.  
+On logging into the app, the server generates a JWT using the users EMail. The JWT is send back to the user with "http-only" set, making it only visible to http-requests.  
+  
+Added script "npm run dev" watching for changes in the project and automatically restarting. In a productive environment ".env" should be listed in .gitignore, as it includes the JWT SECRET String. However, as it is necessary to run the app, while easily providing it to the examiner, it will be kept in git.  
+  
+Currently: trouble with dynamic imports, which would be cleaner for SPWA (working, but ts-compiler is still complaining).  
+  
 ### Task 2: UserIDs und Display Names -  
   
 ### Task 3: Canvas -  
