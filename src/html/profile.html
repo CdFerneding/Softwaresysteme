@@ -1,0 +1,20 @@
+<div class="profile-container">
+    <h2>Profil</h2>
+    <h3>Current settings:</h3>
+    <ul>
+        <li>User-ID: <span id="currentUserId"></span></li>
+        <li>E-Mail / Username: <span id="currentUsername"></span></li>
+        <li>Display Name: <span id="currentDisplayName"></span></li>
+    </ul>
+    <form id="profileForm" method="post" action="/profile">
+        <label for="username">E-Mail:</label>
+        <input type="text" id="username" name="username" placeholder="joe@example.com">
+
+        <label for="displayName">Display Name:</label>
+        <input type="text" id="displayName" name="displayName" placeholder="joe doe">
+
+        <button type="submit">save</button>
+    </form>
+    <p id="successMessage" class="success-message"></p>
+    <p id="errorMessage" class="error-message"></p>
+</div>

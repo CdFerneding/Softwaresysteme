@@ -4,6 +4,7 @@ import cookieParser from "cookie-parser";
 import bodyParser from "body-parser";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 import db from "./db";
 
 const app = express();
@@ -42,21 +43,27 @@ interface User {
 // --- REGISTER ---
 app.post('/register', async (req, res) => {
     const { username, password } = req.body;
-    if (!username || !password) return res.status(400).send('Username and password required');
+    if (!username || !password) {
+        return res.redirect('/register?error=Username+and+password+required');
+    }
 
     try {
+        console.log(`Registering user: ${username}`);
         const hash = await bcrypt.hash(password, 10);
-        const stmt = db.prepare("INSERT INTO users (username, password) VALUES (?, ?)");
-        stmt.run(username, hash);
+        const userId = crypto.randomBytes(2).toString('hex'); 
+        const stmt = db.prepare("INSERT INTO users (userId, username, password) VALUES (?, ?, ?)");
+        stmt.run(userId, username, hash);
         return res.redirect('/login');
     } catch (err: any) {
+        console.error('Register error:', err);
         if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-            return res.status(409).send('User already exists');
+            return res.redirect('/register?error=User+already+exists');
         }
-        return res.status(500).send('Database error');
+        return res.redirect('/register?error=Database+error');
     }
 });
 
+// --- LOGIN ---
 app.post('/login', async (req: Request, res: Response) => {
     const { username, password } = req.body;
 
@@ -83,6 +90,66 @@ app.post('/logout', (req, res) => {
 app.post('/logout', (req: Request, res: Response) => {
     res.clearCookie('jwt');
     return res.redirect('/login');
+});
+
+// --- PROFILE GET ---
+// get profile data
+app.get('/api/profile', (req: Request, res: Response) => {
+    const token = req.cookies.jwt;
+    if (!token) return res.sendStatus(401);
+
+    try {
+        const decoded = jwt.verify(token, SECRET) as { email: string };
+
+        // Load user by username/email
+        const stmt = db.prepare("SELECT userId, username, displayName FROM users WHERE username = ?");
+        const user = stmt.get(decoded.email);
+
+        if (!user) return res.status(404).send("User not found");
+
+        res.json(user); // JSON {userId, username, displayName}
+    } catch (err) {
+        console.error(err);
+        res.sendStatus(401);
+    }
+});
+
+// change profile data (http post)
+app.post('/profile', express.json(), (req: Request, res: Response) => {
+    const token = req.cookies.jwt;
+    if (!token) return res.sendStatus(401);
+
+    try {
+        const decoded = jwt.verify(token, SECRET) as { email: string };
+        const { username, displayName } = req.body;
+
+        if (!displayName || displayName.trim().length < 2) {
+            return res.status(400).send("Display name too short");
+        }
+
+        const getUserStmt = db.prepare("SELECT * FROM users WHERE username = ?");
+        const user = getUserStmt.get(decoded.email) as { userId: string; username: string; displayName: string };
+        if (!user) return res.status(404).send("User not found");
+
+        if (username !== user.username) {
+            const existsStmt = db.prepare("SELECT COUNT(*) AS count FROM users WHERE username = ?");
+            const { count } = existsStmt.get(username) as { count: number };
+            if (count > 0) return res.status(409).send("Email already in use");
+        }
+
+        const updateStmt = db.prepare("UPDATE users SET username = ?, displayName = ? WHERE userId = ?");
+        updateStmt.run(username.trim(), displayName.trim(), user.userId);
+
+        if (username !== user.username) {
+            const newToken = jwt.sign({ email: username }, SECRET, { expiresIn: '1h' });
+            res.cookie('jwt', newToken, { httpOnly: true, maxAge: 3600000 });
+        }
+
+        res.redirect('/profile');
+    } catch (err) {
+        console.error(err);
+        res.sendStatus(401);
+    }
 });
 
 // Fallback for all other routes (e.g. SPA static asset or 404)

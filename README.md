@@ -38,6 +38,9 @@ The drawer.js is dynamically imported, when the home path is loaded with a valid
 The site is only reloaded, when the server needs to take action (e.g. post requests). This is during: login, register, logout. This is expected and within the limitations of SPWA.  
   
 ### Task 2: UserIDs und Display Names -  
+Currently the user db entry already as an id column as a primary key, which is therefore already unique an could be used. However, since this id is autoincremented it could give an idea on how many users are registered, giving insights into the database, therefore making the applikation less secure. Two new columns for this task for a randomized UserID and a display name.  
+  
+Created route /profile to display the new profile.html (spwa), get /api/profile (display the users current settings), post /profile (updating user data through server).  
   
 ### Task 3: Canvas -  
   

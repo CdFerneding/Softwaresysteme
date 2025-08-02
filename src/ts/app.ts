@@ -7,7 +7,8 @@ type Route = {
 const routes: Route[] = [
     { path: "/", html: "static/html/canvas.html", protected: true },
     { path: "/login", html: "static/html/login.html" },
-    { path: "/register", html: "static/html/register.html" }
+    { path: "/register", html: "static/html/register.html" },
+    { path: "/profile", html: "static/html/profile.html", protected: true },
 ];
 
 const navigateTo = (url: string) => {
@@ -20,7 +21,7 @@ const router = async () => {
     // Determine route, default to home
     const match = routes.find(route => route.path === location.pathname) || routes[0];
 
-    // If route is protected, validate JWT first
+    // If route is protected, validate JWT first. Redirect to login if not authenticated
     if (match.protected) {
         const authResp = await fetch('/api/check', {
             method: 'GET',
@@ -52,6 +53,30 @@ const router = async () => {
     if (location.pathname === "/") {
         const { init } = await import("./drawer.js");
         init();
+    }
+
+    if (location.pathname === "/profile") {
+        // Load html elements
+        const userId = document.getElementById('currentUserId') as HTMLInputElement;
+        const username = document.getElementById('currentUsername') as HTMLInputElement;
+        const displayName = document.getElementById('currentDisplayName') as HTMLInputElement;
+
+        // Fetch user data from API
+        const userResp = await fetch('/api/profile', {
+            method: 'GET',
+            credentials: 'include'
+        });
+
+        if (userResp.status !== 200) {
+            console.error("Failed to fetch user profile:", userResp.statusText);
+            return;
+        }
+
+        const userData = await userResp.json();
+
+        userId.innerHTML = userData.userId;
+        username.innerHTML = userData.username;
+        displayName.innerHTML = userData.displayName;
     }
 };
 
