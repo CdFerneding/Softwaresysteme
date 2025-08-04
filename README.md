@@ -42,9 +42,14 @@ Currently the user db entry already as an id column as a primary key, which is t
   
 Created route /profile to display the new profile.html (spwa), get /api/profile (display the users current settings), post /profile (updating user data through server).  
   
-### Task 3: Canvas -  
+### Task 3 & 4: User Rights on Canvases -  
+Since JWT functionality already exists, the rights of the canvases only have to be added. JWT generation is now done in a function by the server, using (next to mail, secret, duration) a list of canvases as well.  
+When the user logs on, the server logs the payload of the JWT token (email, canvases, duration (issued at, expiration)). The payload is only logged on the server-side (not in the client console) therefore not displaying any sensitive information.  
+However, this solution (logging the JWT payload on login) would not display the JWT payload on refresh. Loggin it during a request towards /api/check would generate many unneccessary logs, as it would also be logged by functionality of the profile & logout button. To avoid spamming the server, a dedicated endpoint will be created (/api/jwt-log) to control the timing to the jwt being logged to console. To control this to only be logged once, a boolean variable was implemented to keep track of the logging (This cannot be done on server side, as the server would observe other users sessiosn as well).  
   
-### Task 4: User Rights System -  
-  
+At this time, the server does not check the letters coming from the database (R, W, ...). The permission letters therefore need to be handled carefully on definition to prevent users escalating their previleges. (In order for the rights to have a purpose, canvas IDs and a list of canvases for each users will be created [in task 5.5].)  
+    
+[updated dev script (package.json)]  
+    
 ### Task 5: Multi User Application -  
   

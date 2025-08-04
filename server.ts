@@ -6,14 +6,11 @@ import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import crypto from "crypto";
 import db from "./db";
+import { time, timeStamp } from "console";
 
 const app = express();
 const ports = [4200];
 const SECRET = process.env.JWT_SECRET || "your_jwt_secret_here";
-
-// In-memory user store (for demo purposes) 
-// interface UserStore { [email: string]: string }
-// const users: UserStore = { "test@example.com": "password123" };
 
 // Middleware to parse cookies and request bodies
 app.use(cookieParser());
@@ -22,12 +19,27 @@ app.use(bodyParser.urlencoded({ extended: true }));
 // Serve static assets (CSS/JS) from /static
 app.use("/static", express.static(path.resolve(__dirname, "../static")));
 
-// API endpoint to validate JWT
-app.get('/api/check', (req: Request, res: Response) => {
+// --- JWT GENERATION FUNCTION ---
+function jwtGen(email: string) {
+    // Example canvas permissions (later fetch from DB)
+    const canvasPermissions = [
+        { id: "a1b2c3d4", perm: "R" },
+        { id: "deadbeef", perm: "W" },
+        { id: "12345678", perm: "O" }
+    ];
+
+    const payload = { email, canvases: canvasPermissions };
+
+    return jwt.sign(payload, SECRET, { expiresIn: "1h" });
+}
+
+// --- API: CHECK JWT ---
+app.get("/api/check", (req: Request, res: Response) => {
     const token = req.cookies.jwt;
     if (!token) return res.sendStatus(401);
+
     try {
-        jwt.verify(token, SECRET);
+        const decoded = jwt.verify(token, SECRET) as { email: string; canvases: any[] };
         return res.sendStatus(200);
     } catch {
         return res.sendStatus(401);
@@ -40,82 +52,87 @@ interface User {
     password: string;
 }
 
+// --- API: Log JWT PAYLOAD (task 5.3 / debugging) ---
+app.get("/api/jwt-log", (req: Request, res: Response) => {
+    const token = req.cookies.jwt;
+    if (!token) return res.sendStatus(401);
+
+    try {
+        const decoded = jwt.verify(token, SECRET);
+        console.log("JWT Payload on", new Date().toLocaleString(), ":", decoded);
+        res.sendStatus(200);
+    } catch {
+        res.sendStatus(401);
+    }
+});
+
 // --- REGISTER ---
-app.post('/register', async (req, res) => {
+app.post("/register", async (req, res) => {
     const { username, password } = req.body;
     if (!username || !password) {
-        return res.redirect('/register?error=Username+and+password+required');
+        return res.redirect("/register?error=Username+and+password+required");
     }
 
     try {
         console.log(`Registering user: ${username}`);
         const hash = await bcrypt.hash(password, 10);
-        const userId = crypto.randomBytes(2).toString('hex'); 
+        const userId = crypto.randomBytes(2).toString("hex");
         const stmt = db.prepare("INSERT INTO users (userId, username, password) VALUES (?, ?, ?)");
         stmt.run(userId, username, hash);
-        return res.redirect('/login');
+        return res.redirect("/login");
     } catch (err: any) {
-        console.error('Register error:', err);
-        if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-            return res.redirect('/register?error=User+already+exists');
+        console.error("Register error:", err);
+        if (err.code === "SQLITE_CONSTRAINT_UNIQUE") {
+            return res.redirect("/register?error=User+already+exists");
         }
-        return res.redirect('/register?error=Database+error');
+        return res.redirect("/register?error=Database+error");
     }
 });
 
 // --- LOGIN ---
-app.post('/login', async (req: Request, res: Response) => {
+app.post("/login", async (req: Request, res: Response) => {
     const { username, password } = req.body;
 
     const stmt = db.prepare("SELECT * FROM users WHERE username = ?");
-    const user = stmt.get(username) as User | undefined; 
+    const user = stmt.get(username) as User | undefined;
 
-    if (!user) return res.status(401).send('Invalid credentials');
+    if (!user) return res.status(401).send("Invalid credentials");
 
-    const valid = await bcrypt.compare(password, user.password); 
-    if (!valid) return res.status(401).send('Invalid credentials');
+    const valid = await bcrypt.compare(password, user.password);
+    if (!valid) return res.status(401).send("Invalid credentials");
 
-    const token = jwt.sign({ email: username }, SECRET, { expiresIn: '1h' });
-    res.cookie('jwt', token, { httpOnly: true, maxAge: 3600000 });
-    return res.redirect('/');
+    const token = jwtGen(username);
+    res.cookie("jwt", token, { httpOnly: true, maxAge: 3600000 });
+
+    return res.redirect("/");
 });
 
 // --- LOGOUT ---
-app.post('/logout', (req, res) => {
-    res.clearCookie('jwt');
-    return res.redirect('/login');
-});
-
-// Logout endpoint
-app.post('/logout', (req: Request, res: Response) => {
-    res.clearCookie('jwt');
-    return res.redirect('/login');
+app.post("/logout", (req, res) => {
+    res.clearCookie("jwt");
+    return res.redirect("/login");
 });
 
 // --- PROFILE GET ---
-// get profile data
-app.get('/api/profile', (req: Request, res: Response) => {
+app.get("/api/profile", (req: Request, res: Response) => {
     const token = req.cookies.jwt;
     if (!token) return res.sendStatus(401);
 
     try {
         const decoded = jwt.verify(token, SECRET) as { email: string };
-
-        // Load user by username/email
         const stmt = db.prepare("SELECT userId, username, displayName FROM users WHERE username = ?");
         const user = stmt.get(decoded.email);
-
         if (!user) return res.status(404).send("User not found");
 
-        res.json(user); // JSON {userId, username, displayName}
+        res.json(user);
     } catch (err) {
         console.error(err);
         res.sendStatus(401);
     }
 });
 
-// change profile data (http post)
-app.post('/profile', express.json(), (req: Request, res: Response) => {
+// --- PROFILE UPDATE ---
+app.post("/profile", express.json(), (req: Request, res: Response) => {
     const token = req.cookies.jwt;
     if (!token) return res.sendStatus(401);
 
@@ -140,21 +157,22 @@ app.post('/profile', express.json(), (req: Request, res: Response) => {
         const updateStmt = db.prepare("UPDATE users SET username = ?, displayName = ? WHERE userId = ?");
         updateStmt.run(username.trim(), displayName.trim(), user.userId);
 
+        // new JWT if username changes
         if (username !== user.username) {
-            const newToken = jwt.sign({ email: username }, SECRET, { expiresIn: '1h' });
-            res.cookie('jwt', newToken, { httpOnly: true, maxAge: 3600000 });
+            const newToken = jwtGen(username);
+            res.cookie("jwt", newToken, { httpOnly: true, maxAge: 3600000 });
         }
 
-        res.redirect('/profile');
+        res.redirect("/profile");
     } catch (err) {
         console.error(err);
         res.sendStatus(401);
     }
 });
 
-// Fallback for all other routes (e.g. SPA static asset or 404)
-app.get('/{*any}', (req: Request, res: Response) => { //express v5 changes "{any}"
-    res.sendFile(path.resolve(__dirname, '../static/html/master.html'));
+// --- SPA Fallback ---
+app.get("/{*any}", (req: Request, res: Response) => {
+    res.sendFile(path.resolve(__dirname, "../static/html/master.html"));
 });
 
 // Start server

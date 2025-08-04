@@ -1,5 +1,0 @@
-{
-  "watch": ["db.ts", "server.ts", "build.ts", "src/ts/*.ts", "src/html/*.html", "src/css/*.css"],
-  "ignore": ["dest", "node_modules"],
-  "exec": "npm start"
-}

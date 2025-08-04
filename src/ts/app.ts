@@ -1,3 +1,6 @@
+// track jwt server side log (task 5.3) test
+let jwtLoggedThisSession = false;
+
 type Route = {
     path: string;
     html: string;
@@ -32,6 +35,11 @@ const router = async () => {
         }
     }
 
+    // log JWT on server side lel
+    if (!jwtLoggedThisSession) {
+        await fetch('/api/jwt-log', { method: 'GET', credentials: 'include' });
+        jwtLoggedThisSession = true;
+    }
     // Fetch the HTML fragment
     const response = await fetch(match.html, match.protected
         ? { credentials: 'include' }
