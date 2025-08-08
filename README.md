@@ -1,11 +1,20 @@
-# B1-confer
-
-## Task 5:
-### Install and Build
+# B1-confer  
+  
+## Task 1:  
+My Blatt 1 has not been graded yet, which was missed during the grading of Blatt 2. Prof. told me it would be corrected and since this is the last task please do.  
+You can find my SPWA from Blatt one on this repo on the main branch (should be the default once cloned).  
+```
+git clone https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git
+```  
+See README.md there for more information.  
+  
+  
+## Task 5:  
+### Install and Build  
 Repo:  
 ```
 git clone https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git
-```
+```  
 Branch: Task5  
   
 Setup:  
@@ -51,5 +60,10 @@ At this time, the server does not check the letters coming from the database (R,
     
 [updated dev script (package.json)]  
     
-### Task 5: Multi User Application -  
-  
+### Task 5: Multi User Application -    
+The tasks have not mentioned Rust or any requirements for the backend. However, moodle forum describes that if Rust is used 25 bonus points are possible. Therefore, the server.js will be rewritten into .rs. To acomplish this, a new server folder (cargo new server) will be created.  
+Rust:  
+- "axum", "tokio" to run the web server with websockets.  
+- "bcrypt", "chrono", "jsonwebtoken" for the JWTs.  
+- "rusqlite" for database.  
+- Also "serde", "tower-http"  

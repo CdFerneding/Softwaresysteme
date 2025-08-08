@@ -4,19 +4,20 @@
   "description": "Repo:\r - git clone https://gitlab.informatik.hs-augsburg.de/confer/b1-confer.git\r Branch: main\r Ports: 80, 4200, 8080",
   "main": "drawer.js",
 "scripts": {
-  "build:server": "tsc -p tsconfig.server.json",
-  "build:client": "tsc -p tsconfig.client.json",
-  "build:assets": "node dest/server/build.js",
-  "build": "rimraf dest/ && npm run build:server && npm run build:client && npm run build:assets",
-  "start": "npm run build && node dest/server/server.js",
+  "build:server": "cargo build --manifest-path server/Cargo.toml",
+  "build:client": "tsc -p tsconfig.json",
+  "build:assets": "node dest/static/js/build.js",
+  "build": "rimraf dest/ && npm run build:client && npm run build:assets && npm run build:server",
 
-  "dev:server:init": "node dest/server/server.js",
-  "dev:server:build": "tsc -p tsconfig.server.json --watch",
-  "dev:server:run": "nodemon --watch dest --ext js,html,css --exec \"node dest/server/server.js\" --ignore src",
-  "dev:client": "tsc -p tsconfig.client.json --watch",
-  "dev:assets": "nodemon --watch ./src/html --watch ./src/css --ext html,css --exec \"npm run build:assets\"",
+  "start": "npm run build && cargo run --manifest-path server/Cargo.toml",
 
-  "dev": "concurrently \"npm run dev:server:init\" \"npm run dev:server:build\" \"npm run dev:server:run\" \"npm run dev:client\" \"npm run dev:assets\""
+  "dev:server:init": "cargo run --manifest-path server/Cargo.toml",
+  "watch:server": "cargo build --manifest-path server/Cargo.toml --watch --exec \"cargo run --manifest-path server/Cargo.toml\"", 
+  "watch:client": "tsc -p tsconfig.json --watch",
+  "watch:assets": "nodemon --watch ./src/html --watch ./src/css --ext html,css --exec \"npm run build:assets\"",
+  "dev:build": "rimraf dest/ && npm run build:client && npm run watch:assets && npm run watch:client && npm run watch:server",
+
+  "dev": "concurrently \"npm run dev:server:init\" \"npm run dev:build\""
 },
   "repository": {
     "type": "git",

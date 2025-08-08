@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "module": "nodenext",               // True ESM support for Node
-    "moduleResolution": "nodenext",
-    "outDir": "./dest/server"
-  },
-  "include": ["server.ts", "build.ts", "db.ts"]
-}

@@ -3,15 +3,15 @@
     <h3>Current settings:</h3>
     <ul>
         <li>User-ID: <span id="currentUserId"></span></li>
-        <li>E-Mail / Username: <span id="currentUsername"></span></li>
+        <li>E-Mail / Username: <span id="currentEmail"></span></li>
         <li>Display Name: <span id="currentDisplayName"></span></li>
     </ul>
     <form id="profileForm" method="post" action="/profile">
-        <label for="username">E-Mail:</label>
-        <input type="text" id="username" name="username" placeholder="joe@example.com">
+        <label for="email">E-Mail:</label>
+        <input type="text" id="email" name="email" placeholder="joe@example.com">
 
-        <label for="displayName">Display Name:</label>
-        <input type="text" id="displayName" name="displayName" placeholder="joe doe">
+        <label for="display_name">Display Name:</label>
+        <input type="text" id="display_name" name="display_name" placeholder="joe doe">
 
         <button type="submit">save</button>
     </form>

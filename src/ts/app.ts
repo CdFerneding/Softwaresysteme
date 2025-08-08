@@ -65,9 +65,9 @@ const router = async () => {
 
     if (location.pathname === "/profile") {
         // Load html elements
-        const userId = document.getElementById('currentUserId') as HTMLInputElement;
-        const username = document.getElementById('currentUsername') as HTMLInputElement;
-        const displayName = document.getElementById('currentDisplayName') as HTMLInputElement;
+        const user_id = document.getElementById('currentUserId') as HTMLElement | null;
+        const email = document.getElementById('currentEmail') as HTMLElement | null;
+        const display_name = document.getElementById('currentDisplayName') as HTMLElement | null;
 
         // Fetch user data from API
         const userResp = await fetch('/api/profile', {
@@ -82,9 +82,11 @@ const router = async () => {
 
         const userData = await userResp.json();
 
-        userId.innerHTML = userData.userId;
-        username.innerHTML = userData.username;
-        displayName.innerHTML = userData.displayName;
+        console.log("User data:", userData);
+        if (user_id) user_id.innerText = userData.user_id ?? "";
+        if (email) email.innerText = userData.email ?? "";
+        if (display_name) display_name.innerText = userData.display_name ?? "(not set)";
+
     }
 };
 
@@ -110,6 +112,7 @@ const checkAuthAndToggleLogout = async () => {
 document.addEventListener("DOMContentLoaded", async () => {
     await checkAuthAndToggleLogout();
 
+    // make navigation links SPWA
     document.body.addEventListener("click", e => {
         const target = e.target as HTMLElement;
         if (target.matches("[data-link]")) {
