@@ -1,0 +1,11 @@
+use std::{collections::HashMap, sync::Arc};
+use axum::extract::ws::Message;
+use tokio::{sync::{mpsc, Mutex}};
+use tokio_rusqlite::Connection;
+
+pub type Db = Connection;
+pub type Secret = Arc<Vec<u8>>;
+
+pub type Tx = mpsc::UnboundedSender<Message>;
+pub type ClientsForCanvas = HashMap<String, Tx>;
+pub type AllClients = Arc<Mutex<HashMap<String, ClientsForCanvas>>>;

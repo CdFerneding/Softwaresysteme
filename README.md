@@ -62,8 +62,8 @@ At this time, the server does not check the letters coming from the database (R,
     
 ### Task 5: Multi User Application -    
 The tasks have not mentioned Rust or any requirements for the backend. However, moodle forum describes that if Rust is used 25 bonus points are possible. Therefore, the server.js will be rewritten into .rs. To acomplish this, a new server folder (cargo new server) will be created.  
-Rust:  
-- "axum", "tokio" to run the web server with websockets.  
-- "bcrypt", "chrono", "jsonwebtoken" for the JWTs.  
-- "rusqlite" for database.  
-- Also "serde", "tower-http"  
+  
+Note on the canvasId: the canvas id is managed by the app.ts to hold the SPWA (to not reload). While the axum server ".route" has the implemented "/{var}" functionality (for reading the ID), it would reload the page.  
+
+Websocket task is confusing, as it states "On all of the above [/home, /cavas/<id>, /login, /register] sites the client will create a websocket connection.". However the next sentence describes that user information (i.e. mail-address) should be used to initialize this ws-connection. As no user information is given when the user isn't logged in, the /login and /register sites will be ignored for websocket-connections. Regular GET and POST actions will be upheld. While client information such as the IP-address could be used, the tasks specifically mentions the users mail address.   
+Websockets will only be used to manage the event handling, as it would not make sense to already create a bidirectional conversion when updating only profile or creating canvases. The websocket creation will therefore be triggered by URL /canvas/<id>.  

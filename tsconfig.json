@@ -1,13 +1,13 @@
 {
   "compilerOptions": {
     "target": "es2020",
+    "module": "es2020",
+    "moduleResolution": "bundler",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "module": "es2020",
-    "moduleResolution": "node",
-    "outDir": "./dest/static/js"
-  },
-  "include": ["src/ts/**/*.ts", "src/ts/build.ts"]
+    "rootDir": "src/ts",
+    "outDir": "dest/static/js"
+  }
 }
