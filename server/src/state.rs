@@ -9,3 +9,5 @@ pub type Secret = Arc<Vec<u8>>;
 pub type Tx = mpsc::UnboundedSender<Message>;
 pub type ClientsForCanvas = HashMap<String, Tx>;
 pub type AllClients = Arc<Mutex<HashMap<String, ClientsForCanvas>>>;
+
+pub type CanvasEvents = Arc<Mutex<HashMap<String, Vec<serde_json::Value>>>>;

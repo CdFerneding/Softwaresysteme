@@ -95,8 +95,7 @@ pub async fn login_handler(
         StatusCode::FOUND,
         [(header::SET_COOKIE, cookie), (header::LOCATION, "/".to_string())],
         "",
-    )
-        .into_response()
+    ).into_response()
 }
 
 #[axum::debug_handler]

@@ -7,19 +7,25 @@ let clientId: string | null = null;
 let activeCanvasId: string | null = null;
 let wsShouldReconnect = false;
 
-type Match = { 
-    html: string; 
-    protected?: boolean; 
-    params?: Record<string,string> 
+type Match = {
+    html: string;
+    protected?: boolean;
+    params?: Record<string, string>
 };
 
 // ---------------- Router logic ----------------
 
 const router = async () => {
-    console.log("Router triggered for:", location.pathname);
-    
+    //console.log("Router triggered for:", location.pathname);
+
     // Determine route, default to home
     const m = match(location.pathname);
+
+    // if canvas_id changes going into new pathname, disconnect websocket
+    const nextId = m.params?.id ?? null;
+    if (activeCanvasId && nextId !== activeCanvasId) {
+        await disconnectWebSocket();
+    }
 
     // If route is protected, validate JWT first. Redirect to login if not authenticated
     if (m.protected) {
@@ -34,7 +40,7 @@ const router = async () => {
     }
 
     // load the correct fragment
-    console.log("Loading HTML fragment:", m.html);
+    //console.log("Loading HTML fragment:", m.html);
     const resp = await fetch(m.html, m.protected ? { credentials: 'include' } : undefined);
     if (!resp.ok) {
         console.error(`Failed to load ${m.html}:`, resp.statusText);
@@ -51,38 +57,15 @@ const router = async () => {
     if (location.pathname === "/") {
         // load canvases on home page
         await loadCanvases();
-
-        const btn = document.getElementById("createCanvasBtn");
-        if (btn) {
-            btn.addEventListener("click", async () => {
-                const resp = await fetch("/api/canvases", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    credentials: "include",
-                });
-                if (resp.ok) {
-                    loadCanvases();
-                } else {
-                    alert("Failed to create canvas.");
-                }
-            }, { once: true }); // avoid duplicate handlers on re-navigation
-        }
     }
 
     // id is given, which happens when the pattern /canvas/:id is matched.
-    // --- Canvas-Seite ---
     const newCanvasId = m.params?.id;
 
     if (newCanvasId) {
-        // start WS für diese Canvas
-        connectWebSocket(newCanvasId);
-
-        // page-spezifisches JS
         const { init } = await import("./drawer/index.js");
         init(newCanvasId);
-    } else {
-        // wir sind NICHT auf einer Canvas-Seite -> WS schließen, wenn offen
-        disconnectWebSocket();
+        connectWebSocket(newCanvasId);
     }
 
 
@@ -113,10 +96,19 @@ const router = async () => {
     }
 };
 
-// close ws connection on tab switch ("nice to have")
+// close ws connection on tab switch
 window.addEventListener("beforeunload", () => disconnectWebSocket());
+window.addEventListener("pagehide", () => disconnectWebSocket(), { capture: true });
 
-window.addEventListener("popstate", router);
+window.addEventListener("popstate", async () => {
+    // Leaving a canvas via browser back?
+    const m = match(location.pathname);
+    const nextId = m.params?.id ?? null;
+    if (activeCanvasId && nextId !== activeCanvasId) {
+        await disconnectWebSocket();
+    }
+    router();
+});
 
 const checkAuthAndToggleLogout = async () => {
     const logoutBtn = document.getElementById('logoutBtn') as HTMLButtonElement;
@@ -158,11 +150,70 @@ document.addEventListener("DOMContentLoaded", async () => {
     router();
 });
 
+// attach ONCE (e.g., in DOMContentLoaded)
+document.body.addEventListener("click", async (e) => {
+    const target = e.target as HTMLElement;
+
+    // --- Create canvas button (#createCanvasBtn) ---
+    const createBtn = target.closest<HTMLButtonElement>("#createCanvasBtn");
+    if (createBtn) {
+        e.preventDefault();
+        if (createBtn.disabled) return;
+        createBtn.disabled = true;
+        try {
+            const resp = await fetch("/api/canvas", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+            });
+            if (resp.ok) {
+                await loadCanvases();
+            } else {
+                const txt = await resp.text().catch(() => "");
+                alert(`Failed to create canvas: ${resp.status} ${txt}`);
+            }
+        } finally {
+            createBtn.disabled = false;
+        }
+        return; // important: don't fall through to delete branch
+    }
+
+    // --- Delete canvas buttons (button.deleteCanvas[data-canvas-id]) ---
+    const deleteBtn = target.closest<HTMLButtonElement>("button.deleteCanvas");
+    if (deleteBtn) {
+        e.preventDefault();
+        e.stopPropagation(); // avoid any parent [data-link] navigation
+
+        const id = deleteBtn.dataset.canvasId;
+        if (!id) return;
+
+        if (!confirm(`Delete canvas ${id}? This cannot be undone.`)) return;
+
+        // Ensure this matches your server route (plural vs singular)
+        const resp = await fetch(`/api/canvas/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+            credentials: "include",
+        });
+
+        if (resp.ok) {
+            await loadCanvases();
+        } else {
+            const text = await resp.text().catch(() => "");
+            alert(`Failed to delete canvas: ${resp.status} ${text}`);
+        }
+        return;
+    }
+
+    // other delegated actions can go here...
+});
+
+
 // ----------------------START: Handle Canvases---------------------- 
-interface CanvasInfo {
+type CanvasInfo = {
     id: string;
     perm: string;
-}
+    participants: Array<{ user_id: string; display_name?: string; perm: string }>;
+};
 
 async function loadCanvases() {
     const listContainer = document.getElementById('canvasList');
@@ -171,7 +222,7 @@ async function loadCanvases() {
         return;
     }
     try {
-        const resp = await fetch('/api/canvases', { credentials: 'include' });
+        const resp = await fetch('/api/canvas', { credentials: 'include' });
         if (!resp.ok) {
             listContainer.innerHTML = `<p>Failed to load canvases.</p>`;
             return;
@@ -190,6 +241,14 @@ async function loadCanvases() {
             li.innerHTML = `
                     <a href="/canvas/${c.id}" data-link>${c.id}</a> with permission: "${c.perm}"
                 `;
+            // Owners are able to delete the canvas
+            if (c.perm === "O") {
+                const deleteBtn = document.createElement("button");
+                deleteBtn.innerText = "Delete";
+                deleteBtn.classList.add("deleteCanvas");
+                deleteBtn.setAttribute("data-canvas-id", c.id);
+                li.appendChild(deleteBtn);
+            }
             ul.appendChild(li);
         });
         listContainer.innerHTML = "";
@@ -204,20 +263,22 @@ async function loadCanvases() {
 
 // ---------------- Helper functions ----------------
 function match(pathname: string): Match {
-  if (pathname === "/") return { html: "/static/html/home.html", protected: true };
-  if (pathname === "/login") return { html: "/static/html/login.html" };
-  if (pathname === "/register") return { html: "/static/html/register.html" };
-  if (pathname === "/profile") return { html: "/static/html/profile.html", protected: true };
+    if (pathname === "/") return { html: "/static/html/home.html", protected: true };
+    if (pathname === "/login") return { html: "/static/html/login.html" };
+    if (pathname === "/register") return { html: "/static/html/register.html" };
+    if (pathname === "/profile") return { html: "/static/html/profile.html", protected: true };
 
-  const m = pathname.match(/^\/canvas\/([^/]+)$/);
-  if (m) {
-    console.log("canvas path match!");
-    return { html: "/static/html/canvas.html", protected: true, params: { id: m[1] } };
-  }
+    const m = pathname.match(/^\/canvas\/([^/]+)$/);
+    if (m) {
+        //console.log("canvas path match!");
+        return { html: "/static/html/canvas.html", protected: true, params: { id: m[1] } };
+    }
 
-  // default
-  return { html: "/static/html/home.html", protected: true };
+    // default
+    return { html: "/static/html/home.html", protected: true };
 }
+
+function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 async function connectWebSocket(canvasId: string) {
     // ws for current canvas is already setup
@@ -231,8 +292,9 @@ async function connectWebSocket(canvasId: string) {
     wsShouldReconnect = true;
 
     // create websocket connection:
-    console.log("Connecting WebSocket for canvasId:", canvasId);
-    const url = `ws://${location.host}/channel`;
+    //console.log("Connecting WebSocket for canvasId:", canvasId);
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const url = `${proto}://${location.host}/channel`;
     socket = new WebSocket(url);
 
     // register for current canvas
@@ -243,8 +305,94 @@ async function connectWebSocket(canvasId: string) {
 
     // handle messages
     socket.onmessage = (ev) => {
-        // handle events...
-        // const msg = JSON.parse(ev.data);
+        try {
+            const msg = JSON.parse(ev.data);
+            //console.log("WebSocket message received with message type:", msg.type);
+
+            if (msg.type === "registered" && msg.canvasId === canvasId) {
+                // 1) keep your clientId for shape ids
+                clientId = msg.clientId;
+
+                // 2) draw participants
+                const box = document.getElementById("participants");
+                if (box) {
+                    const ul = document.createElement("ul");
+                    for (const p of msg.participants || []) {
+                        const label = (p.display_name && p.display_name.trim()) ? p.display_name : p.user_id;
+                        const li = document.createElement("li");
+                        li.dataset.userId = p.user_id;
+                        li.textContent = `${label} (${p.perm})`;
+                        // O is allowed to edit perm of all other users, M is allowed to edit the permissions below M. Permissions are R -> W -> V -> M -> O
+                        // TODO
+                        ul.appendChild(li);
+                    }
+                    box.innerHTML = "";
+                    box.appendChild(ul);
+                }
+
+                // 3) replay past events (addShape/deleteShape)
+                for (const e of msg.events || []) {
+                    if (e.type === "addShape") {
+                        // call your local Canvas add function with e.shape
+                    } else if (e.type === "deleteShape") {
+                        // call your local Canvas delete with e.shapeId
+                    }
+                }
+            }
+
+            if (msg.type === "addShape" && msg.canvasId === canvasId) {
+                // add to canvas
+            }
+
+            if (msg.type === "deleteShape" && msg.canvasId === canvasId) {
+                // remove from canvas
+            }
+
+            if (msg.type === "participantJoined" && msg.canvasId === canvasId) {
+                const p = msg.participant;
+                const label = (p.display_name && p.display_name.trim()) ? p.display_name : p.user_id;
+
+                const box = document.getElementById("participants");
+                if (box) {
+                    const ul = box.querySelector("ul") || document.createElement("ul");
+                    // avoid duplicates if the user reconnects
+                    const existing = [...ul.querySelectorAll("li")].find(li => li.dataset.userId === p.user_id);
+                    if (!existing) {
+                        const li = document.createElement("li");
+                        li.dataset.userId = p.user_id;
+                        li.textContent = `${label} (${p.perm})`;
+                        ul.appendChild(li);
+                        if (!box.contains(ul)) box.appendChild(ul);
+                    }
+                }
+            }
+
+            if (msg.type === "participantLeft" && msg.canvasId === canvasId) {
+                const p = msg.participant;
+                const box = document.getElementById("participants");
+                if (box) {
+                    const ul = box.querySelector("ul");
+                    if (ul) {
+                        const li = [...ul.querySelectorAll("li")].find(li => li.dataset.userId === p.user_id);
+                        if (li) {
+                            ul.removeChild(li);
+                        }
+                    }
+                }
+            }
+
+            if (msg.type === "needsJwtRefresh") {
+                fetch("/api/jwt-refresh", { credentials: "include" }).catch(() => { });
+            }
+
+            if (msg.type === "canvasDeleted" && msg.canvasId === canvasId) {
+                alert("This canvas was deleted by the owner.");
+                window.location.href = "/"; // or disable UI + show a tombstone
+            }
+
+        } catch {
+            // ignore non-JSON messages
+        }
     };
 
     socket.onclose = () => {
@@ -260,21 +408,37 @@ async function connectWebSocket(canvasId: string) {
     };
 }
 
-function disconnectWebSocket() {
+async function disconnectWebSocket() {
     if (!socket) return;
     try {
-        // leave notice
+        wsShouldReconnect = false;
+
         if (activeCanvasId && socket.readyState === WebSocket.OPEN) {
-            socket.send(JSON.stringify({ type: "unregisterForCanvas", canvasId: activeCanvasId }));
+            const payload = JSON.stringify({ type: "unregisterForCanvas", canvasId: activeCanvasId });
+            socket.send(payload);
+
+            // wait for the frame to leave the buffer
+            const start = performance.now();
+            while (socket.bufferedAmount > 0 && performance.now() - start < 150) {
+                await sleep(10);
+            }
+
+            // small grace so the TCP packet gets out
+            await sleep(20);
+            try { socket.close(1000, "navigate away"); } catch { }
+        } else {
+            try { socket.close(1000, "navigate away"); } catch { }
         }
-        wsShouldReconnect = false;           // don't reconnect automatically
-        socket.close(1000, "navigate away");
     } catch { }
     socket = null;
     activeCanvasId = null;
 }
 
-const navigateTo = (url: string) => {
+const navigateTo = async (url: string) => {
+    // If we’re connected to a canvas and the target URL isn’t that canvas, disconnect
+    if (activeCanvasId && !new RegExp(`^/canvas/${activeCanvasId}$`).test(url)) {
+        await disconnectWebSocket();
+    }
     history.pushState(null, "", url);
     router();
 };

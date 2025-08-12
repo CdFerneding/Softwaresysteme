@@ -6,7 +6,8 @@ pub async fn open_and_init(db_path: &str) -> Result<Connection, Box<dyn std::err
 
     // run schema creation inside the blocking thread
     db.call(|conn| {
-        //conn.execute("DROP TABLE IF EXISTS users", [])?;
+        conn.execute("DROP TABLE IF EXISTS users", [])?;
+        conn.execute("DROP TABLE IF EXISTS canvas_permissions", [])?;
 
         // Do NOT annotate error types; let inference handle rusqlite types internally.
         conn.execute(

@@ -37,3 +37,16 @@ pub struct ProfileUpdate {
     pub email: String,
     pub display_name: String,
 }
+
+#[derive(Debug, Serialize, Clone)]
+pub struct Canvas {
+    pub canvas_id: String,
+    pub owner: String,
+}
+
+#[derive(Serialize, Clone)]
+pub struct Participant {
+    pub user_id: String,
+    pub display_name: Option<String>,
+    pub perm: String,
+}

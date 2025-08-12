@@ -10,7 +10,7 @@ use sha2::Sha256;
 use tokio_rusqlite::Connection;
 
 use crate::models::{CanvasPermission, Claims};
-use crate::state::Secret;
+use crate::state::{Secret, Db};
 use crate::Arc;
 
 pub fn get_jwt_from_cookies(headers: &HeaderMap) -> Option<String> {
@@ -114,6 +114,33 @@ pub async fn jwt_log_handler(
                 claims
             );
             (StatusCode::OK, "JWT valid").into_response()
+        }
+        Err(_) => (StatusCode::UNAUTHORIZED, "Invalid JWT").into_response(),
+    }
+}
+
+#[axum::debug_handler]
+pub async fn jwt_refresh_handler(
+    headers: HeaderMap,
+    Extension(db): Extension<Db>,
+    Extension(secret): Extension<Secret>,
+) -> impl IntoResponse {
+    let token = match get_jwt_from_cookies(&headers) {
+        Some(t) => t,
+        None => return (StatusCode::UNAUTHORIZED, "No JWT").into_response(),
+    };
+
+    match verify_jwt(&token, &secret) {
+        Ok(claims) => {
+            // Generate a new JWT with the same email and permissions
+            // jwt_gen will provide an updated JWT, as the database was already updated
+            match jwt_gen(&claims.email, &secret, &db).await {
+                Ok(new_token) => {
+                    let cookie = format!("jwt={}; HttpOnly; Path=/; Max-Age=3600; SameSite=Strict", new_token);
+                    (StatusCode::OK, [(header::SET_COOKIE, cookie)], "JWT refreshed").into_response()
+                }
+                Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Token generation error").into_response(),
+            }
         }
         Err(_) => (StatusCode::UNAUTHORIZED, "Invalid JWT").into_response(),
     }

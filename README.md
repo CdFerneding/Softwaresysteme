@@ -67,3 +67,23 @@ Note on the canvasId: the canvas id is managed by the app.ts to hold the SPWA (t
 
 Websocket task is confusing, as it states "On all of the above [/home, /cavas/<id>, /login, /register] sites the client will create a websocket connection.". However the next sentence describes that user information (i.e. mail-address) should be used to initialize this ws-connection. As no user information is given when the user isn't logged in, the /login and /register sites will be ignored for websocket-connections. Regular GET and POST actions will be upheld. While client information such as the IP-address could be used, the tasks specifically mentions the users mail address.   
 Websockets will only be used to manage the event handling, as it would not make sense to already create a bidirectional conversion when updating only profile or creating canvases. The websocket creation will therefore be triggered by URL /canvas/<id>.  
+  
+Only owner can delete canvas (http:delete /api/canvas/{id}). The delete button posed some problems, as it is being created dynamically (querying id that doesn't exist is not possible).   
+Canvas deletion is broadcast to canvas participants ({type: "deleteCanvas", canvas_id: "{id}"}), which get redirected towards "/" (with alert).  
+  
+"participantJoined" and "participantLeft" are broadcast to the all canvas participants when a client connects with a websocket to the canvas. The JWT is updated through the event "needsJwtRefresh", which results in a http call towards (/api/jwt-refresh). Since the jwtGen func generates the jwt with the canvas db-table, this http call simply reexecutes the same old function.   
+  
+Events:  
+- registerForCanvas: the new ws-connection is getting a client_id, which is being sent to the client as well for the generation of shape_ids. Also, the participants of the canvas_id are sent to the client_id for information of permissions and management for the owner/moderators. Finally, the canvas_events are sent to the user, while he is being updated for new addShape and deleteShape events. When new users join a canvas, their JWT is updates, with that new connections also entering the database with ground level permissions (R).  
+This event updates the users database entry. Through this update, the user will be able to see this canvas in his home-page and another call for jwt_gen (/api/jwt-refresh) will generate an up to data cookie (with all canvases this user has in the database).  
+    
+TODO:  
+- Event Handling for managing canvas permissions for other users.  
+- Event Handling for unsubscribing from a canvas. Notice the difference between subscribe (entering user_id, canvas_id into db; subscribed canvases are displayed on homepage) and register (clients which are actively on the /canvas/id page and have a connected websocket).  
+- Managing event "eventsForCanvas". If the canvas events are not saved in database, a client could request the events from another participant (which has them saved in the already generating "timelineContainer" [from Blatt 4]). Also: remove the buttons on the timelineContainer elements.   
+- Generating shape_ids with client_id      
+- [since broadcasting already works, communicating addShape and deleteShape should work fine]  
+
+TODO (optional): 
+- While not a specified requirement during this task, Blatt 1 had the hashes for static ressources.  
+- Also fix browser functionality "back" and "forward" to the site does not reload (manage site history).  
