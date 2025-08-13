@@ -42,6 +42,53 @@ enum InMsg {
         #[serde(rename = "canvasId")]
         canvas_id: String,
     },
+
+    #[serde(rename = "updatePermission")]
+    UpdatePermission {
+        #[serde(rename = "canvasId")]
+        canvas_id: String,
+        participant: serde_json::Value,
+    },
+}
+
+// ====================== Helper for permission changes =============================
+fn rank(p: &str) -> i32 {
+    match p {
+        "R" => 10,
+        "W" => 20,
+        "V" => 30,
+        "M" => 40,
+        "CO" => 50,
+        "O" => 60,
+        _ => 0,
+    }
+}
+
+fn can_actor_set(actor: &str, target_current: &str, desired: &str, same_user: bool) -> bool {
+    // optional safety: don't allow self-changes except Owner (if you want to allow, relax this)
+    if same_user && actor != "O" {
+        return false;
+    }
+
+    match actor {
+        "O" => {
+            // Primary Owner can do anything EXCEPT assigning "O" via WS (keep ownership transfer separate)
+            desired != "O"
+        }
+        "CO" => {
+            // Cannot touch CO or O; cannot assign CO or O
+            rank(target_current) < rank("CO") && rank(desired) < rank("CO")
+        }
+        "M" => {
+            // Can only manage below M (R/W/V) and only assign below M
+            rank(target_current) < rank("M") && rank(desired) < rank("M")
+        }
+        _ => false,
+    }
+}
+
+fn is_valid_perm(p: &str) -> bool {
+    matches!(p, "R" | "W" | "V" | "M" | "CO" /* exclude "O" here on purpose */)
 }
 
 pub async fn ws_handler(
@@ -111,7 +158,6 @@ async fn handle_socket(
 
         match parsed {
             InMsg::RegisterForCanvas { canvas_id } => {
-                println!("Registering for canvas");
                 // --- ensure this user exists and has at least R on this canvas ---
                 let user_id = match user_id_by_email(&db, &user_email).await {
                     Some(uid) => uid,
@@ -153,14 +199,32 @@ async fn handle_socket(
                     map.get(&canvas_id).cloned().unwrap_or_default()
                 };
 
+                // get the clients permission from database:
+                let client_perm: String = db
+                    .call({
+                        let user_id = user_id.clone();
+                        let canvas_id = canvas_id.clone();
+                        move |conn| {
+                            conn.query_row(
+                                "SELECT perm FROM canvas_permissions WHERE user_id = ?1 AND canvas_id = ?2",
+                                [&user_id, &canvas_id],
+                                |row| row.get::<_, String>(0),
+                            )
+                            .map_err(Into::into)
+                        }
+                    })
+                    .await
+                    .unwrap_or_else(|_| "R".to_string());
+
                 // --- send one "registered" packet back ---
                 let payload = json!({
                     "type": "registered",
                     "canvasId": canvas_id,
                     "clientId": client_id,
+                    "selfUserId": user_id,
+                    "clientPerm": client_perm,
                     "participants": participants,
-                    // align key with client expectation:
-                    "events": current_events
+                    "eventsForCanvas": current_events
                 });
                 let _ = tx.send(Message::Text(payload.to_string().into()));
 
@@ -333,8 +397,152 @@ async fn handle_socket(
                     .into(),
                 );
 
-                println!("Broadcasting participantLeft message");
                 broadcast_to_canvas_except(&clients, &canvas_id, &client_id, msg).await;
+            }
+            
+            InMsg::UpdatePermission { canvas_id, participant } => {
+                // Must be subscribed to this canvas
+                if !subscribed.contains(&canvas_id) {
+                    continue;
+                }
+
+                // Resolve actor (the one sending this WS)
+                let actor_user_id = match user_id_by_email(&db, &user_email).await {
+                    Some(uid) => uid,
+                    None => {
+                        let _ = tx.send(Message::Text(r#"{"type":"error","message":"user not found"}"#.into()));
+                        continue;
+                    }
+                };
+
+                // Parse payload (support both camelCase & snake_case inside `participant`)
+                let target_user_id = participant.get("userId")
+                    .or_else(|| participant.get("user_id"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+
+                let display_name = participant.get("displayName")
+                    .or_else(|| participant.get("display_name"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+
+                let desired_perm = participant.get("newPerm")
+                    .or_else(|| participant.get("perm"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+
+                if target_user_id.is_empty() || desired_perm.is_empty() {
+                    let _ = tx.send(Message::Text(r#"{"type":"error","message":"invalid updatePermission payload"}"#.into()));
+                    continue;
+                }
+
+                if !is_valid_perm(&desired_perm) {
+                    let _ = tx.send(Message::Text(r#"{"type":"error","message":"invalid permission"}"#.into()));
+                    continue;
+                }
+
+                // Fetch actor's current perm on this canvas
+                let actor_perm: String = db
+                    .call({
+                        let uid = actor_user_id.clone();
+                        let cid = canvas_id.clone();
+                        move |conn| {
+                            conn.query_row(
+                                "SELECT perm FROM canvas_permissions WHERE user_id = ?1 AND canvas_id = ?2",
+                                (&uid, &cid),
+                                |row| row.get::<_, String>(0),
+                            )
+                            .map_err(Into::into)
+                        }
+                    })
+                    .await
+                    .unwrap_or_else(|_| "R".to_string());
+
+                // Fetch target's current perm
+                let target_perm_res: Result<String, tokio_rusqlite::Error> = db
+                    .call({
+                        let uid = target_user_id.clone();
+                        let cid = canvas_id.clone();
+                        move |conn| {
+                            conn.query_row(
+                                "SELECT perm FROM canvas_permissions WHERE user_id = ?1 AND canvas_id = ?2",
+                                (&uid, &cid),
+                                |row| row.get::<_, String>(0),
+                            )
+                            .map_err(Into::into)
+                        }
+                    })
+                    .await;
+
+                let target_perm = match target_perm_res {
+                    Ok(p) => p,
+                    Err(_) => {
+                        // No row? Up to you: create + set or error. We'll error for clarity.
+                        let _ = tx.send(Message::Text(r#"{"type":"error","message":"target not found on canvas"}"#.into()));
+                        continue;
+                    }
+                };
+
+                let same_user = actor_user_id == target_user_id;
+                if !can_actor_set(&actor_perm, &target_perm, &desired_perm, same_user) {
+                    let _ = tx.send(Message::Text(r#"{"type":"error","message":"not allowed to change this permission"}"#.into()));
+                    continue;
+                }
+
+                // Apply update
+                let rows_changed: Result<usize, tokio_rusqlite::Error> = db
+                    .call({
+                        let uid = target_user_id.clone();
+                        let cid = canvas_id.clone();
+                        let d  = desired_perm.clone();
+                        move |conn| {
+                            conn.execute(
+                                "UPDATE canvas_permissions SET perm = ?1 WHERE user_id = ?2 AND canvas_id = ?3",
+                                (&d, &uid, &cid),
+                            )
+                            .map_err(Into::into)
+                        }
+                    })
+                    .await;
+
+                match rows_changed {
+                    Ok(0) => {
+                        let _ = tx.send(Message::Text(r#"{"type":"error","message":"no change"}"#.into()));
+                        continue;
+                    }
+                    Err(_) => {
+                        let _ = tx.send(Message::Text(r#"{"type":"error","message":"db error"}"#.into()));
+                        continue;
+                    }
+                    _ => {}
+                }
+
+                let participant_out = json!({
+                    "user_id": target_user_id,
+                    "display_name": display_name,
+                    "perm": desired_perm
+                });
+
+                // Broadcast to others on the canvas (exclude sender connection)
+                let msg_out = Message::Text(
+                    json!({
+                        "type": "permissionUpdated",
+                        "canvasId": canvas_id,
+                        "participant": participant_out
+                    })
+                    .to_string()
+                    .into(),
+                );
+
+                broadcast_to_canvas_except(&clients, &canvas_id, &client_id, msg_out).await;
+
+                // Optional: tell clients to refresh JWT if it's THEM who changed
+                // Instead of spamming everyone, let clients self-check against selfUserId.
+                // If you prefer pushing a hint:
+                // let _ = tx.send(Message::Text(r#"{"type":"permissionChangeApplied"}"#.into()));
             }
         }
     }

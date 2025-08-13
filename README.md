@@ -35,7 +35,7 @@ E.g. git checkout 11b06fed7677302d8c7533170343fe171c0374f3
 This task is concentrating on all setting up the project structure with SPWA and a build process including typescript-compilation. This got a little complicated, because the tsconfig JSON file had to be seperated in a client- and server version, as both have different expectations. The problems arised from the server.ts and build.ts (see includes in tsconfig.server.json) using CommonJS. This is not compatible with the client-side scripts which are using ES modules (See static/html: ```<script type="module">```).  
 It is possible to set up an inheritance with tsconfig files using "extends".  
   
-The paths from the task have been setupp. Now only the logic from the login/register is left (i.e. a database saving the user credentials).  
+The paths from the task have been setup. Now only the logic from the login/register is left (i.e. a database saving the user credentials).  
   
 Correct routing has been setup with an api/check path, that is able to verify the JWT of a user (necessary for home path / canvas). The checkk is done by comparing the secret token the JWT was generated with with the one the server stored in .env (handled with npm: jsonwebtoken). Added a .env file to store environment variables (specifically: the JWT Secret used by the server).  
 A register route/page was setup, with wich users can register into a sqlite3 database (npm: better-sqlite3), and storing hashed passwords. After a user registered he is redirected to /login.  
@@ -72,14 +72,16 @@ Only owner can delete canvas (http:delete /api/canvas/{id}). The delete button p
 Canvas deletion is broadcast to canvas participants ({type: "deleteCanvas", canvas_id: "{id}"}), which get redirected towards "/" (with alert).  
   
 "participantJoined" and "participantLeft" are broadcast to the all canvas participants when a client connects with a websocket to the canvas. The JWT is updated through the event "needsJwtRefresh", which results in a http call towards (/api/jwt-refresh). Since the jwtGen func generates the jwt with the canvas db-table, this http call simply reexecutes the same old function.   
+
+Added an unsubscribe Button for all canvas subscribers with permissions below Owner. Design choice: the owner cannot unsubscribe, they can only delete a canvas, they subscribed to. Terminology: registering for a canvas means entering a ws-connection for event handling to actively participate on the canvas page. Unregistering means leaving the canvas page. Subscription to a canvas page is done during registration (a db entry is done which is pulled on the home-page). Unsubscription means deleting this database entry and related permissions for this canvas.    
+
+Added permission handling to the /canvas/id page with "updatePermission" as an event from the editor to the server. And a broadcast event "permissionUpdated" to participants. Additionally, in "permissionUpdated" the client with the same user_id as the updated participant will call /api/jwt-refresh.   
   
 Events:  
 - registerForCanvas: the new ws-connection is getting a client_id, which is being sent to the client as well for the generation of shape_ids. Also, the participants of the canvas_id are sent to the client_id for information of permissions and management for the owner/moderators. Finally, the canvas_events are sent to the user, while he is being updated for new addShape and deleteShape events. When new users join a canvas, their JWT is updates, with that new connections also entering the database with ground level permissions (R).  
 This event updates the users database entry. Through this update, the user will be able to see this canvas in his home-page and another call for jwt_gen (/api/jwt-refresh) will generate an up to data cookie (with all canvases this user has in the database).  
     
 TODO:  
-- Event Handling for managing canvas permissions for other users.  
-- Event Handling for unsubscribing from a canvas. Notice the difference between subscribe (entering user_id, canvas_id into db; subscribed canvases are displayed on homepage) and register (clients which are actively on the /canvas/id page and have a connected websocket).  
 - Managing event "eventsForCanvas". If the canvas events are not saved in database, a client could request the events from another participant (which has them saved in the already generating "timelineContainer" [from Blatt 4]). Also: remove the buttons on the timelineContainer elements.   
 - Generating shape_ids with client_id      
 - [since broadcasting already works, communicating addShape and deleteShape should work fine]  

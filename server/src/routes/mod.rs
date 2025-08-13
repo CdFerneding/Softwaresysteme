@@ -6,7 +6,7 @@ use crate::routes::{
     ws::ws_handler,
     auth::{register_handler, login_handler, logout_handler},
     profile::{get_profile_handler, update_profile_handler},
-    canvases::{get_canvases_handler, create_canvas_handler, delete_canvas_handler},
+    canvases::{get_canvases_handler, create_canvas_handler, delete_canvas_handler, unsubscribe_canvas_handler},
 };
 use crate::jwt::{check_jwt_handler, jwt_log_handler, jwt_refresh_handler};
 use crate::state::{Db, Secret, AllClients, CanvasEvents};
@@ -31,7 +31,7 @@ pub fn build_router(db: Db, secret: Secret, clients: AllClients, events: CanvasE
         .route("/api/jwt-refresh", get(jwt_refresh_handler))
         .route("/api/profile", get(get_profile_handler))
         .route("/api/canvas", get(get_canvases_handler).post(create_canvas_handler))
-        .route("/api/canvas/{canvas_id}", delete(delete_canvas_handler))
+        .route("/api/canvas/{canvas_id}", delete(delete_canvas_handler). post(unsubscribe_canvas_handler))
         .nest_service("/static", static_service)
         .fallback(any(index))
         .layer(Extension(db))

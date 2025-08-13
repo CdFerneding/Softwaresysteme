@@ -288,3 +288,64 @@ pub async fn delete_canvas_handler(
     )
         .into_response()
 }
+
+pub async fn unsubscribe_canvas_handler(
+    headers: HeaderMap,
+    Extension(db): Extension<Db>,
+    Extension(secret): Extension<Secret>,
+    Path(canvas_id): Path<String>,
+) -> impl IntoResponse {
+    // 1) Auth
+    let token = match get_jwt_from_cookies(&headers) {
+        Some(t) => t,
+        None => return (StatusCode::UNAUTHORIZED, "No JWT").into_response(),
+    };
+    let claims = match verify_jwt(&token, &secret) {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::UNAUTHORIZED, "Invalid JWT").into_response(),
+    };
+
+    // 2) Resolve user_id from email
+    let user_id_res: Result<String, _> = db
+        .call({
+            let email = claims.email.clone();
+            move |conn| {
+                conn.query_row(
+                    "SELECT user_id FROM users WHERE email = ?1",
+                    [&email],
+                    |row| row.get::<_, String>(0),
+                )
+                .map_err(Into::into)
+            }
+        })
+        .await;
+
+    let user_id = match user_id_res {
+        Ok(uid) => uid,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "User lookup failed").into_response(),
+    };
+
+    // 3) Permission check unneccessary, as the function is only triggered by users less than "O" already
+
+    let affected: Result<usize, tokio_rusqlite::Error> = db
+        .call({
+            let cid = canvas_id.clone();
+            let uid = user_id.clone();
+            move |conn| {
+                conn.execute(
+                    "DELETE FROM canvas_permissions WHERE canvas_id = ?1 AND user_id = ?2",
+                    (&cid, &uid),
+                )
+                .map_err(Into::into)
+            }
+        })
+        .await;
+
+    match affected {
+        Ok(n) if n > 0 => (StatusCode::NO_CONTENT).into_response(), // 204
+        Ok(_) => (StatusCode::NOT_FOUND, "Not subscribed").into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Failed to unsubscribe").into_response(),
+    }
+
+    // canvas participants do not need to be informed, as no changes to the canvas itself were made (not even participant left)
+}

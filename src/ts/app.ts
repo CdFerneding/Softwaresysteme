@@ -204,7 +204,30 @@ document.body.addEventListener("click", async (e) => {
         return;
     }
 
-    // other delegated actions can go here...
+    // unsubscribe button
+    const unsubscribeButton = target.closest<HTMLButtonElement>("button.unsubscribeCanvas");
+    if (unsubscribeButton) {
+        e.preventDefault();
+        e.stopPropagation(); // avoid any parent [data-link] navigation
+
+        const id = unsubscribeButton.dataset.canvasId;
+        if (!id) return;
+
+        if (!confirm(`Unsubscribe from canvas ${id}? You will lose all permissions for the canvas if you had any. You can re-subscribe the canvas later so long you have the canvas link.`)) return;
+
+        const resp = await fetch(`/api/canvas/${encodeURIComponent(id)}`, {
+            method: "POST",
+            credentials: "include",
+        });
+
+        if (resp.ok) {
+            await loadCanvases();
+        } else {
+            const text = await resp.text().catch(() => "");
+            alert(`Failed to unsubscribe from canvas: ${resp.status} ${text}`);
+        }
+        return;
+    }
 });
 
 
@@ -248,6 +271,12 @@ async function loadCanvases() {
                 deleteBtn.classList.add("deleteCanvas");
                 deleteBtn.setAttribute("data-canvas-id", c.id);
                 li.appendChild(deleteBtn);
+            } else {
+                const unsubscribeButton = document.createElement("button");
+                unsubscribeButton.innerText = "Unsubscribe";
+                unsubscribeButton.classList.add("unsubscribeCanvas");
+                unsubscribeButton.setAttribute("data-canvas-id", c.id);
+                li.appendChild(unsubscribeButton);
             }
             ul.appendChild(li);
         });
@@ -280,6 +309,133 @@ function match(pathname: string): Match {
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
+// ================ Helpers for participant permission editing and rendering ======================
+const PERM_ORDER = ["R", "W", "V", "M", "CO", "O"] as const;
+type Perm = (typeof PERM_ORDER)[number];
+
+function canEdit(actor: Perm | "", target: { user_id: string; perm: Perm }, selfUserId?: string) {
+    if (!actor) return false;
+    if (target.user_id === selfUserId) return false; // never edit yourself
+    switch (actor) {
+        case "O": return true; // can edit anyone (UI will allow selecting any role)
+        case "CO": return ["R", "W", "V", "M"].includes(target.perm); // cannot touch CO/O
+        case "M": return ["R", "W", "V"].includes(target.perm);     // only below M
+        default: return false;
+    }
+}
+
+function editableTargets(actor: Perm | ""): Perm[] {
+    switch (actor) {
+        case "O": return [...PERM_ORDER];         // may assign any
+        case "CO": return ["R", "W", "V", "M"];       // may NOT assign CO/O
+        case "M": return ["R", "W", "V"];           // may NOT assign M/CO/O
+        default: return [];
+    }
+}
+
+function makeParticipantLi(
+    p: { user_id: string; display_name?: string; perm: Perm },
+    actorPerm: Perm | "",
+    canvasId: string,
+    socket: WebSocket | null,
+    selfUserId?: string
+) {
+    const label = (p.display_name && p.display_name.trim()) ? p.display_name : p.user_id;
+
+    const li = document.createElement("li");
+    li.dataset.userId = p.user_id;
+
+    const span = document.createElement("span");
+    span.className = "participant-label";
+    span.textContent = `${label} (${p.perm})`;
+    li.appendChild(span);
+
+    if (canEdit(actorPerm, p, selfUserId)) {
+        const select = document.createElement("select");
+        select.className = "perm-select";
+        select.dataset.userId = p.user_id;
+
+        // allowed assignments for this viewer
+        for (const perm of editableTargets(actorPerm)) {
+            const opt = document.createElement("option");
+            opt.value = perm;
+            opt.textContent = perm;
+            if (perm === p.perm) opt.selected = true;
+            select.appendChild(opt);
+        }
+
+        select.onchange = () => {
+            const newPerm = select.value as Perm;
+            // optimistic label
+            span.textContent = `${label} (${newPerm})`;
+            socket?.send(JSON.stringify({
+                type: "updatePermission",
+                canvasId,
+                participant: {userId: p.user_id,
+                displayName: p.display_name,
+                perm: newPerm},
+            }));
+        };
+
+        li.appendChild(document.createTextNode(" "));
+        li.appendChild(select);
+    }
+
+    return li;
+}
+
+function renderParticipantsList(
+    participants: Array<{ user_id: string; display_name?: string; perm: Perm }>,
+    actorPerm: Perm | "",
+    canvasId: string,
+    socket: WebSocket | null,
+    selfUserId?: string
+) {
+    const box = document.getElementById("participants");
+    if (!box) return;
+
+    const ul = document.createElement("ul");
+    // optional: keep a stable order (by rank desc then name)
+    participants.sort((a, b) => {
+        const r = PERM_ORDER.indexOf(b.perm) - PERM_ORDER.indexOf(a.perm);
+        if (r) return r;
+        const la = (a.display_name || a.user_id).toLowerCase();
+        const lb = (b.display_name || b.user_id).toLowerCase();
+        return la.localeCompare(lb);
+    });
+
+    for (const p of participants) {
+        ul.appendChild(makeParticipantLi(p, actorPerm, canvasId, socket, selfUserId));
+    }
+
+    box.innerHTML = "";
+    box.appendChild(ul);
+}
+
+function upsertParticipant(
+    p: { user_id: string; display_name?: string; perm: Perm },
+    actorPerm: Perm | "",
+    canvasId: string,
+    socket: WebSocket | null,
+    selfUserId?: string
+) {
+    const box = document.getElementById("participants");
+    if (!box) return;
+    const ul = box.querySelector("ul") || document.createElement("ul");
+    const existing = [...ul.querySelectorAll("li")].find(li => li.dataset.userId === p.user_id);
+    const li = makeParticipantLi(p, actorPerm, canvasId, socket, selfUserId);
+    if (existing) ul.replaceChild(li, existing); else ul.appendChild(li);
+    if (!box.contains(ul)) box.appendChild(ul);
+}
+
+function removeParticipant(user_id: string) {
+    const box = document.getElementById("participants");
+    const ul = box?.querySelector("ul");
+    if (!ul) return;
+    const li = [...ul.querySelectorAll("li")].find(li => li.dataset.userId === user_id);
+    if (li) ul.removeChild(li);
+}
+
 async function connectWebSocket(canvasId: string) {
     // ws for current canvas is already setup
     if (socket && activeCanvasId === canvasId && socket.readyState === WebSocket.OPEN) return;
@@ -297,6 +453,10 @@ async function connectWebSocket(canvasId: string) {
     const url = `${proto}://${location.host}/channel`;
     socket = new WebSocket(url);
 
+    // active user_id:
+    let currentClientPerm: Perm | "" = "";
+    let selfUserId: string | undefined;
+
     // register for current canvas
     socket.onopen = () => {
         // nach Verbindungsaufbau der Canvas beitreten
@@ -310,28 +470,22 @@ async function connectWebSocket(canvasId: string) {
             //console.log("WebSocket message received with message type:", msg.type);
 
             if (msg.type === "registered" && msg.canvasId === canvasId) {
-                // 1) keep your clientId for shape ids
                 clientId = msg.clientId;
 
-                // 2) draw participants
-                const box = document.getElementById("participants");
-                if (box) {
-                    const ul = document.createElement("ul");
-                    for (const p of msg.participants || []) {
-                        const label = (p.display_name && p.display_name.trim()) ? p.display_name : p.user_id;
-                        const li = document.createElement("li");
-                        li.dataset.userId = p.user_id;
-                        li.textContent = `${label} (${p.perm})`;
-                        // O is allowed to edit perm of all other users, M is allowed to edit the permissions below M. Permissions are R -> W -> V -> M -> O
-                        // TODO
-                        ul.appendChild(li);
-                    }
-                    box.innerHTML = "";
-                    box.appendChild(ul);
-                }
+                // read own role + self id (supports snake_case too)
+                currentClientPerm = (msg.clientPerm ?? msg.client_perm ?? "") as Perm | "";
+                selfUserId = msg.selfUserId ?? msg.self_user_id;
+
+                renderParticipantsList(
+                    msg.participants || [],
+                    currentClientPerm,
+                    canvasId,
+                    socket,
+                    selfUserId
+                );
 
                 // 3) replay past events (addShape/deleteShape)
-                for (const e of msg.events || []) {
+                for (const e of msg.eventsForCanvas || []) {
                     if (e.type === "addShape") {
                         // call your local Canvas add function with e.shape
                     } else if (e.type === "deleteShape") {
@@ -349,35 +503,23 @@ async function connectWebSocket(canvasId: string) {
             }
 
             if (msg.type === "participantJoined" && msg.canvasId === canvasId) {
-                const p = msg.participant;
-                const label = (p.display_name && p.display_name.trim()) ? p.display_name : p.user_id;
-
-                const box = document.getElementById("participants");
-                if (box) {
-                    const ul = box.querySelector("ul") || document.createElement("ul");
-                    // avoid duplicates if the user reconnects
-                    const existing = [...ul.querySelectorAll("li")].find(li => li.dataset.userId === p.user_id);
-                    if (!existing) {
-                        const li = document.createElement("li");
-                        li.dataset.userId = p.user_id;
-                        li.textContent = `${label} (${p.perm})`;
-                        ul.appendChild(li);
-                        if (!box.contains(ul)) box.appendChild(ul);
-                    }
-                }
+                const p = msg.participant as { user_id: string; display_name?: string; perm: Perm };
+                upsertParticipant(p, currentClientPerm, canvasId, socket, selfUserId);
+                return;
             }
 
             if (msg.type === "participantLeft" && msg.canvasId === canvasId) {
+                const p = msg.participant as { user_id: string };
+                removeParticipant(p.user_id);
+                return;
+            }
+
+            // when the server applies a change to a participants permission
+            if (msg.type === "permissionUpdated" && msg.canvasId === canvasId) {
                 const p = msg.participant;
-                const box = document.getElementById("participants");
-                if (box) {
-                    const ul = box.querySelector("ul");
-                    if (ul) {
-                        const li = [...ul.querySelectorAll("li")].find(li => li.dataset.userId === p.user_id);
-                        if (li) {
-                            ul.removeChild(li);
-                        }
-                    }
+                upsertParticipant(p, currentClientPerm, canvasId, socket, selfUserId);
+                if (p.user_id === selfUserId) {
+                    fetch("/api/jwt-refresh", { credentials: "include" }).catch(() => { });
                 }
             }
 
@@ -386,8 +528,8 @@ async function connectWebSocket(canvasId: string) {
             }
 
             if (msg.type === "canvasDeleted" && msg.canvasId === canvasId) {
-                alert("This canvas was deleted by the owner.");
-                window.location.href = "/"; // or disable UI + show a tombstone
+                alert("This canvas was deleted by the owner. You will now be redirected.");
+                window.location.href = "/"; 
             }
 
         } catch {
