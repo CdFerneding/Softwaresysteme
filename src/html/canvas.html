@@ -53,8 +53,22 @@
     <li id="sendToBack" style="padding: 5px; cursor: pointer;">In den Hintergrund</li>
 </ul>
 
-<div id="mainRow" style="display: flex; align-items: flex-start;">
+<div id="mainRow" style="display:flex; align-items:flex-start; gap:16px;">
+  <!-- LEFT: toggle above canvas -->
+  <div id="canvasCol" style="display:flex; flex-direction:column; gap:8px;">
+    <div id="moderatedWrap"></div>
     <canvas id="drawArea" width="1024" height="768"></canvas>
-    <div id="eventStream" style="margin-left: 16px; min-width: 200px;"></div>
-    <div id="participants" style="margin-left: 16px; min-width: 200px;"></div>
+  </div>
+
+  <!-- MIDDLE: timeline -->
+  <div id="timelineCol" style="display:flex; flex-direction:column; gap:8px; min-width:220px;">
+    <h4 style="margin:0 0 6px;">Timeline</h4>
+    <div id="eventStream"></div>
+  </div>
+
+  <!-- RIGHT: participants -->
+  <div id="participantsCol" style="display:flex; flex-direction:column; gap:8px; min-width:220px;">
+    <h4 style="margin:0 0 6px;">Teilnehmende</h4>
+    <div id="participants"></div>
+  </div>
 </div>

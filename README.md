@@ -71,11 +71,19 @@ Websockets will only be used to manage the event handling, as it would not make 
 Only owner can delete canvas (http:delete /api/canvas/{id}). The delete button posed some problems, as it is being created dynamically (querying id that doesn't exist is not possible).   
 Canvas deletion is broadcast to canvas participants ({type: "deleteCanvas", canvas_id: "{id}"}), which get redirected towards "/" (with alert).  
   
-"participantJoined" and "participantLeft" are broadcast to the all canvas participants when a client connects with a websocket to the canvas. The JWT is updated through the event "needsJwtRefresh", which results in a http call towards (/api/jwt-refresh). Since the jwtGen func generates the jwt with the canvas db-table, this http call simply reexecutes the same old function.   
+"participantJoined" and "participantLeft" are broadcast to the all canvas participants when a client connects with a websocket to the canvas. The JWT is updated through the event "needsJwtRefresh", which results in a http call towards (/api/jwt-refresh). Since the jwtGen func generates the jwt with the canvas db-table, this http call simply reexecutes the same old function. Changes of the display name will not be updating canvas (as that was not a requirement by the task, is only a quality of life change and will not crash the app).   
 
 Added an unsubscribe Button for all canvas subscribers with permissions below Owner. Design choice: the owner cannot unsubscribe, they can only delete a canvas, they subscribed to. Terminology: registering for a canvas means entering a ws-connection for event handling to actively participate on the canvas page. Unregistering means leaving the canvas page. Subscription to a canvas page is done during registration (a db entry is done which is pulled on the home-page). Unsubscription means deleting this database entry and related permissions for this canvas.    
 
 Added permission handling to the /canvas/id page with "updatePermission" as an event from the editor to the server. And a broadcast event "permissionUpdated" to participants. Additionally, in "permissionUpdated" the client with the same user_id as the updated participant will call /api/jwt-refresh.   
+
+Implementing addShape and deleteShape is a design choice as sending the addShape event on every redraw would spam the websocket but users would be able to observe other users drawing live and not only get the broadcasted finished shape. The easiest way of implementation would be to handle the addShape and deleteShape ws client-messages in ui.ts:log(), as that is where the finished shapes are logged.  
+HOWEVER: this would result in weird behaviour for the users. E.g. when participant1 (p1) is moving a shape, the finished location would only be displayed to p2 at the end of move. If p2 decides to move the same shape before p1 is finished, he could still AND edit/move/delete the shape. I am unsure what would happen in that case (which is bad).   
+SOLUTION: While the task is not talking about this problem, this is legitimate concern, as all users could get problems during drawing.  
+  
+If "eventsForCanas" history on participantJoined should truly be persistent, it would need to be in the database. Because, if a participant is getting the list from other participants, the list would be empty if they are the first to rejoin a canvas (after a day for example). If this is not done, the canvas would only be live, not persistent (which would solve the task as well according to the tasks wording). 
+
+
   
 Events:  
 - registerForCanvas: the new ws-connection is getting a client_id, which is being sent to the client as well for the generation of shape_ids. Also, the participants of the canvas_id are sent to the client_id for information of permissions and management for the owner/moderators. Finally, the canvas_events are sent to the user, while he is being updated for new addShape and deleteShape events. When new users join a canvas, their JWT is updates, with that new connections also entering the database with ground level permissions (R).  

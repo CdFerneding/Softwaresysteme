@@ -19,6 +19,14 @@
     color: white;
 }
 
+.tools li.disabled {
+  cursor: not-allowed;
+}
+.tools li.disabled.marked {
+  outline: none;
+}
+
+
 #drawArea {
     border:1px solid #000000;
     background-color: lightgrey;

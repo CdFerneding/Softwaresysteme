@@ -1,3 +1,6 @@
+import { setShapeIdPrefixFromClientId } from "./drawer/shapes.js";
+import { WireShape } from "./drawer/wire.js";
+
 // track jwt server side log (task 5.3) test
 let jwtLoggedThisSession = false;
 
@@ -6,6 +9,7 @@ let socket: WebSocket | null = null;
 let clientId: string | null = null;
 let activeCanvasId: string | null = null;
 let wsShouldReconnect = false;
+let selfUserId: string | undefined;
 
 type Match = {
     html: string;
@@ -63,8 +67,16 @@ const router = async () => {
     const newCanvasId = m.params?.id;
 
     if (newCanvasId) {
-        const { init } = await import("./drawer/index.js");
-        init(newCanvasId);
+        // check whether the canvas exists
+        const existsResp = await fetch(`/api/canvas/${newCanvasId}`, { method: 'GET', credentials: 'include' });
+        if (existsResp.status !== 200) {
+            console.error(`Canvas ${newCanvasId} does not exist`);
+            alert("This canvas does not exist. You will now be redirected.");
+            // redirect the user to the homepage
+            window.location.href = "/";
+            return;
+        }
+
         connectWebSocket(newCanvasId);
     }
 
@@ -313,7 +325,21 @@ function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 const PERM_ORDER = ["R", "W", "V", "M", "CO", "O"] as const;
 type Perm = (typeof PERM_ORDER)[number];
 
-function canEdit(actor: Perm | "", target: { user_id: string; perm: Perm }, selfUserId?: string) {
+let moderated = false;   // per-canvas flag
+let writeEnabled = false;
+
+const canWrite = (perm: Perm | "", moderated: boolean) =>
+    moderated
+        ? ["V", "M", "CO", "O"].includes(perm as any)   // moderated: W cannot draw
+        : ["W", "V", "M", "CO", "O"].includes(perm as any); // normal: W and up can draw
+
+function setWriteEnabled(flag: boolean) {
+    writeEnabled = flag;
+    console.log("entered app.ts:setWriteEnabled");
+    import("./drawer/index.js").then(({ setDrawingEnabled }) => setDrawingEnabled(flag));
+}
+
+function cadEditParticipantPerm(actor: Perm | "", target: { user_id: string; perm: Perm }, selfUserId?: string) {
     if (!actor) return false;
     if (target.user_id === selfUserId) return false; // never edit yourself
     switch (actor) {
@@ -326,7 +352,7 @@ function canEdit(actor: Perm | "", target: { user_id: string; perm: Perm }, self
 
 function editableTargets(actor: Perm | ""): Perm[] {
     switch (actor) {
-        case "O": return [...PERM_ORDER];         // may assign any
+        case "O": return ["R", "W", "V", "M", "CO"];  // no changes of O possible. If the owner wants to delegate setModerator permissions, he can add a Co-Owner (CO)
         case "CO": return ["R", "W", "V", "M"];       // may NOT assign CO/O
         case "M": return ["R", "W", "V"];           // may NOT assign M/CO/O
         default: return [];
@@ -350,7 +376,7 @@ function makeParticipantLi(
     span.textContent = `${label} (${p.perm})`;
     li.appendChild(span);
 
-    if (canEdit(actorPerm, p, selfUserId)) {
+    if (cadEditParticipantPerm(actorPerm, p, selfUserId)) {
         const select = document.createElement("select");
         select.className = "perm-select";
         select.dataset.userId = p.user_id;
@@ -455,7 +481,6 @@ async function connectWebSocket(canvasId: string) {
 
     // active user_id:
     let currentClientPerm: Perm | "" = "";
-    let selfUserId: string | undefined;
 
     // register for current canvas
     socket.onopen = () => {
@@ -464,25 +489,50 @@ async function connectWebSocket(canvasId: string) {
     };
 
     // handle messages
-    socket.onmessage = (ev) => {
+    socket.onmessage = async (ev) => {
+        let msg: any;
         try {
-            const msg = JSON.parse(ev.data);
+            msg = JSON.parse(ev.data);
             //console.log("WebSocket message received with message type:", msg.type);
+        } catch {
+            return;
+        }
 
-            if (msg.type === "registered" && msg.canvasId === canvasId) {
+        if (msg.canvasId && activeCanvasId && msg.canvasId !== activeCanvasId) {
+            return; 
+        }
+
+        switch (msg.type) {
+            case "registered": {
                 clientId = msg.clientId;
+                if (!clientId) return;
+                setShapeIdPrefixFromClientId(clientId);
 
-                // read own role + self id (supports snake_case too)
+                // bound WS senders respect writeEnabled
+                const sendAddShape = (shape: WireShape) => {
+                    if (!writeEnabled) return;
+                    if (socket?.readyState === WebSocket.OPEN) {
+                        socket.send(JSON.stringify({ type: "addShape", canvasId, shape }));
+                    }
+                };
+                const sendDeleteShape = (shapeId: number) => {
+                    if (!writeEnabled) return;
+                    if (socket?.readyState === WebSocket.OPEN) {
+                        socket.send(JSON.stringify({ type: "deleteShape", canvasId, shapeId }));
+                    }
+                };
+
+                const { init } = await import("./drawer/index.js");
+                init(canvasId, sendAddShape, sendDeleteShape);
+
                 currentClientPerm = (msg.clientPerm ?? msg.client_perm ?? "") as Perm | "";
-                selfUserId = msg.selfUserId ?? msg.self_user_id;
+                moderated = !!msg.moderated;            
+                selfUserId = msg.selfUserId ?? msg.self_user_id ?? selfUserId;
 
-                renderParticipantsList(
-                    msg.participants || [],
-                    currentClientPerm,
-                    canvasId,
-                    socket,
-                    selfUserId
-                );
+                setWriteEnabled(canWrite(currentClientPerm, moderated));
+                attachModeratedToggleUI(canvasId, currentClientPerm, moderated, socket);
+
+                renderParticipantsList(msg.participants || [], currentClientPerm, canvasId, socket, msg.selfUserId ?? msg.self_user_id);
 
                 // 3) replay past events (addShape/deleteShape)
                 for (const e of msg.eventsForCanvas || []) {
@@ -492,48 +542,73 @@ async function connectWebSocket(canvasId: string) {
                         // call your local Canvas delete with e.shapeId
                     }
                 }
+                return;
+            }
+            case "addShape": {
+                const { applyRemoteAdd } = await import("./drawer/index.js");
+                applyRemoteAdd(msg.shape);
+                return;
             }
 
-            if (msg.type === "addShape" && msg.canvasId === canvasId) {
-                // add to canvas
+            case "deleteShape": {
+                const { applyRemoteDelete } = await import("./drawer/index.js");
+                applyRemoteDelete(msg.shapeId);
+                return;
             }
 
-            if (msg.type === "deleteShape" && msg.canvasId === canvasId) {
-                // remove from canvas
-            }
-
-            if (msg.type === "participantJoined" && msg.canvasId === canvasId) {
+            case "participantJoined": {
                 const p = msg.participant as { user_id: string; display_name?: string; perm: Perm };
                 upsertParticipant(p, currentClientPerm, canvasId, socket, selfUserId);
                 return;
             }
 
-            if (msg.type === "participantLeft" && msg.canvasId === canvasId) {
+            case "participantLeft": {
                 const p = msg.participant as { user_id: string };
                 removeParticipant(p.user_id);
                 return;
             }
 
-            // when the server applies a change to a participants permission
-            if (msg.type === "permissionUpdated" && msg.canvasId === canvasId) {
+            case "permissionUpdated": {
                 const p = msg.participant;
                 upsertParticipant(p, currentClientPerm, canvasId, socket, selfUserId);
+                if(!selfUserId) await ensureSelfUserId();
                 if (p.user_id === selfUserId) {
+                    currentClientPerm = p.perm as Perm;
+                    setWriteEnabled(canWrite(currentClientPerm, moderated));
+
+                    // update moderate toggle visibility:
+                    // update toggle ability
+                    const cb = document.getElementById("moderatedToggle") as HTMLInputElement | null;
+                    if (cb) {
+                        const canToggleNow = ["M", "CO", "O"].includes(currentClientPerm as any);
+                        cb.disabled = !canToggleNow;
+                    }
+                    attachModeratedToggleUI(canvasId, currentClientPerm, moderated, socket);
+
                     fetch("/api/jwt-refresh", { credentials: "include" }).catch(() => { });
                 }
+                return;
             }
 
-            if (msg.type === "needsJwtRefresh") {
+            case "setModerated": {
+                moderated = !!msg.moderated;
+                setWriteEnabled(canWrite(currentClientPerm, moderated));
+                // keep toggle in sync if it exists
+                const cb = document.getElementById("moderatedToggle") as HTMLInputElement | null;
+                if (cb) cb.checked = moderated;
+                return;
+            }
+
+            case "needsJwtRefresh": {
                 fetch("/api/jwt-refresh", { credentials: "include" }).catch(() => { });
+                return;
             }
 
-            if (msg.type === "canvasDeleted" && msg.canvasId === canvasId) {
+            case "canvasDeleted": {
                 alert("This canvas was deleted by the owner. You will now be redirected.");
-                window.location.href = "/"; 
+                window.location.href = "/";
+                return;
             }
-
-        } catch {
-            // ignore non-JSON messages
         }
     };
 
@@ -584,3 +659,79 @@ const navigateTo = async (url: string) => {
     history.pushState(null, "", url);
     router();
 };
+
+// moderated canvas toggle display
+function attachModeratedToggleUI(
+  canvasId: string,
+  myPerm: Perm | "",
+  moderated: boolean,
+  socket: WebSocket | null
+) {
+  const canToggle = ["M", "CO", "O"].includes(myPerm as any);
+
+  // Put the toggle above the canvas
+  const canvasCol =
+    document.getElementById("canvasCol") ??
+    document.getElementById("drawArea")?.parentElement ??
+    document.body;
+
+  let wrap = document.getElementById("moderatedWrap");
+  const drawArea = document.getElementById("drawArea");
+
+  if (!wrap) {
+    wrap = document.createElement("div");
+    wrap.id = "moderatedWrap";
+    wrap.style.margin = "8px 0";
+    // ensure it's above the canvas
+    if (drawArea) {
+      canvasCol.insertBefore(wrap, drawArea);
+    } else {
+      canvasCol.prepend(wrap);
+    }
+  } else {
+    // if it somehow moved, re-place it above the canvas
+    if (drawArea && wrap.nextElementSibling !== drawArea) {
+      canvasCol.insertBefore(wrap, drawArea);
+    }
+  }
+
+  // Build/refresh content
+  wrap.innerHTML = "";
+  const label = document.createElement("label");
+  label.style.display = "inline-flex";
+  label.style.gap = "6px";
+  label.style.alignItems = "center";
+
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb.id = "moderatedToggle";
+  cb.checked = moderated;
+  cb.disabled = !canToggle;
+
+  const txt = document.createElement("span");
+  txt.textContent = "Moderated mode (only V and above can draw)";
+
+  label.appendChild(cb);
+  label.appendChild(txt);
+  wrap.appendChild(label);
+
+  // Always attach handler; gate by disabled + socket state
+  cb.onchange = () => {
+    if (cb.disabled) return;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "setModerated", canvasId, moderated: cb.checked }));
+    }
+  };
+}
+
+async function ensureSelfUserId(): Promise<string | undefined> {
+  if (selfUserId) return selfUserId;
+  try {
+    const r = await fetch("/api/profile", { credentials: "include" });
+    if (r.ok) {
+      const j = await r.json();
+      selfUserId = j.user_id ?? j.userId ?? selfUserId;
+    }
+  } catch { /* ignore */ }
+  return selfUserId;
+}

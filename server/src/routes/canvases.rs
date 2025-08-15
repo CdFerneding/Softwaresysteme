@@ -349,3 +349,30 @@ pub async fn unsubscribe_canvas_handler(
 
     // canvas participants do not need to be informed, as no changes to the canvas itself were made (not even participant left)
 }
+
+// check whether a canvas exists so the client does not register for a canvas without an owner
+pub async fn exists_canvas_handler(
+    Extension(db): Extension<Db>,
+    Path(canvas_id): Path<String>,
+) -> impl IntoResponse {
+    // 3) Check if canvas exists
+    let canvas_exists: Result<bool, _> = db
+        .call({
+            let cid = canvas_id.clone();
+            move |conn| {
+                conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM canvas_permissions WHERE canvas_id = ?1)",
+                    [&cid],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(Into::into)
+            }
+        })
+        .await;
+
+    match canvas_exists {
+        Ok(exists) if exists => (StatusCode::OK, "Canvas exists").into_response(),
+        Ok(_) => (StatusCode::NOT_FOUND, "Canvas not found").into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Failed to check canvas existence").into_response(),
+    }
+}

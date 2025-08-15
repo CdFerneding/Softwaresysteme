@@ -34,7 +34,7 @@ enum InMsg {
         #[serde(rename = "canvasId")]
         canvas_id: String,
         #[serde(rename = "shapeId")]
-        shape_id: String,
+        shape_id: u32,
     },
 
     #[serde(rename = "unregisterForCanvas")]
@@ -48,6 +48,13 @@ enum InMsg {
         #[serde(rename = "canvasId")]
         canvas_id: String,
         participant: serde_json::Value,
+    },
+
+    #[serde(rename = "setModerated")]
+    SetModerated {
+        #[serde(rename = "canvasId")]
+        canvas_id: String,
+        moderated: bool,
     },
 }
 
@@ -399,7 +406,58 @@ async fn handle_socket(
 
                 broadcast_to_canvas_except(&clients, &canvas_id, &client_id, msg).await;
             }
-            
+
+            InMsg::SetModerated { canvas_id, moderated } => {
+                // Must be subscribed to this canvas
+                if !subscribed.contains(&canvas_id) {
+                    continue;
+                }
+                
+                let user_id = match user_id_by_email(&db, &user_email).await {
+                    Some(uid) => uid,
+                    None => {
+                        let _ = tx.send(Message::Text(r#"{"type":"error","message":"user not found"}"#.into()));
+                        continue;
+                    }
+                };
+
+                // get actor_perm from database
+                let actor_perm: String = db
+                    .call({
+                        let uid = user_id.clone();
+                        let cid = canvas_id.clone();
+                        move |conn| {
+                            conn.query_row(
+                                "SELECT perm FROM canvas_permissions WHERE user_id = ?1 AND canvas_id = ?2",
+                                (&uid, &cid),
+                                |row| row.get::<_, String>(0),
+                            )
+                            .map_err(Into::into)
+                        }
+                    })
+                    .await
+                    .unwrap_or_else(|_| "R".to_string());
+
+                // If the user is "M" or above, set moderated state allowed
+                if actor_perm == "R" || actor_perm == "W" || actor_perm == "V" {
+                    let _ = tx.send(Message::Text(r#"{"type":"error","message":"not allowed to set moderated state"}"#.into()));
+                    continue;
+                }
+
+                // broadcast the moderated state to the clients
+                let msg = Message::Text(
+                    json!({
+                        "type": "setModerated",
+                        "canvasId": canvas_id,
+                        "moderated": moderated
+                    })
+                    .to_string()
+                    .into(),
+                );
+
+                broadcast_to_canvas_except(&clients, &canvas_id, &client_id, msg).await;
+            }
+
             InMsg::UpdatePermission { canvas_id, participant } => {
                 // Must be subscribed to this canvas
                 if !subscribed.contains(&canvas_id) {
