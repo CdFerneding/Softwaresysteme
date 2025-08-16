@@ -61,6 +61,8 @@ At this time, the server does not check the letters coming from the database (R,
 [updated dev script (package.json)]  
     
 ### Task 5: Multi User Application -    
+The following are notes on implemented design choices and changes due to bugs. A description of server paths will be appended (architecture description).  
+
 The tasks have not mentioned Rust or any requirements for the backend. However, moodle forum describes that if Rust is used 25 bonus points are possible. Therefore, the server.js will be rewritten into .rs. To acomplish this, a new server folder (cargo new server) will be created.  
   
 Note on the canvasId: the canvas id is managed by the app.ts to hold the SPWA (to not reload). While the axum server ".route" has the implemented "/{var}" functionality (for reading the ID), it would reload the page.  
@@ -84,7 +86,11 @@ SOLUTION: While the task is not talking about this problem, this is legitimate c
 Implemented the moderated state as a toggle. If a user leaves and rejoins the moderated state would be automatically off, allowing "W" participants to desync from moderators. Therefore adding "moderated":bool to the "registered" ws-message.  
 
 If "eventsForCanas" history on participantJoined should truly be persistent, it would need to be in the database. Because, if a participant is getting the list from other participants, the list would be empty if they are the first to rejoin a canvas (after a day for example). If this is not done, the canvas would only be live, not persistent (which would solve the task as well according to the tasks wording). Database (persistent) solution will be tried.   
+For this purpose the database needs to be adjustd. Adding tables: "canvas_events" to store the message json data. As this is possible without adjusting the existing client side, it will be done as follows: addShape and deleteShape messages from clients for a canvas are saved into the canvas_events. On sending a "registering" message to a client, the server follows up by sending all saved addShape and deleteShape messages to the new participant (which the client can already handle). Since the task only describes would the solution "could" look like (using "eventsForCanvas" on join), this workaround is according to the tasks description. The implemented solution persists logout, unregistering and unsubscribing from a canvas.   
   
+Not implemented:  
+- There is likely a bug for multiuser on moving shapes, as shapes are not getting locked for edits for other participatns during move events. If participant1 drags a shape to move it and participant2 edits the same shape during that timeframe it is unclear what will happen. In my mind: the edit of p2 send deleteShape and addShape to p1, leading to the edited shape being created at the origin of the move. However, as the drag event continuously creates new shapes for live vision, two shapes now exist, even though the participants didn't want to create a new shape. The shape_id is not the same as well, since the canvas.ts:addShape() creates is always creating new ids. Since this behaviour is not crashing the canvas (and participants) could delete the dublicated shape afterwards, the bug is not consdiered critical and will not be fixed.   
+
 TODO (optional): 
-- While not a specified requirement during this task, Blatt 1 had the hashes for static ressources.  
+- While not a specified requirement during this task, Blatt 1 had the hashes for static ressources (to implement caching leading leading to http 302 instead of reloading the whole ressources).  
 - Also fix browser functionality "back" and "forward" to the site does not reload (manage site history).  

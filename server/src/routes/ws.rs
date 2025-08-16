@@ -171,7 +171,6 @@ async fn handle_socket(
                 let user_id = match user_id_by_email(&db, &user_email).await {
                     Some(uid) => uid,
                     None => {
-                        // No user record
                         let _ = tx.send(Message::Text(
                             r#"{"type":"error","message":"user not found"}"#.into(),
                         ));
@@ -182,8 +181,6 @@ async fn handle_socket(
                 // insert permission if missing; tell client to refresh JWT
                 let inserted_perm = ensure_perm_row(&db, &user_id, &canvas_id, "R").await;
                 if inserted_perm {
-                    // server cannot set HttpOnly cookie over WS;
-                    // tell client to call an HTTP endpoint that will refresh JWT cookie
                     let _ = tx.send(Message::Text(r#"{"type":"needsJwtRefresh"}"#.into()));
                 }
 
@@ -202,13 +199,12 @@ async fn handle_socket(
                     Err(_) => Vec::new(),
                 };
 
-                // --- load current event log for this canvas ---
-                let current_events = {
-                    let map = events.lock().await;
-                    map.get(&canvas_id).cloned().unwrap_or_default()
-                };
+                // --- load current event log for this canvas (from DB) ---
+                let current_events = load_canvas_events(&db, &canvas_id)
+                    .await
+                    .unwrap_or_default();
 
-                // get the clients permission from database:
+                // get the client's permission from database
                 let client_perm: String = db
                     .call({
                         let user_id = user_id.clone();
@@ -230,7 +226,8 @@ async fn handle_socket(
                     *mm.get(&canvas_id).unwrap_or(&false)
                 };
 
-                // --- send one "registered" packet back ---
+                // --- send "registered" packet back ---
+                // Note: send empty eventsForCanvas to avoid double-replay on clients that also consume individual events below.
                 let payload = json!({
                     "type": "registered",
                     "canvasId": canvas_id,
@@ -238,13 +235,23 @@ async fn handle_socket(
                     "clientId": client_id,
                     "selfUserId": user_id,
                     "clientPerm": client_perm,
-                    "participants": participants,
-                    "eventsForCanvas": current_events
+                    "participants": participants
                 });
                 let _ = tx.send(Message::Text(payload.to_string().into()));
 
+                // --- stream persisted events to THIS client (replay) ---
+                for ev in current_events {
+                    // Only forward types we support (defensive)
+                    match ev.get("type").and_then(|v| v.as_str()) {
+                        Some("addShape") | Some("deleteShape") => {
+                            // ensure the event contains this canvasId (your stored events already do)
+                            let _ = tx.send(Message::Text(ev.to_string().into()));
+                        }
+                        _ => { /* unknown types (shouldn't exist) */ }
+                    }
+                }
+
                 // --- broadcast "participantJoined" to others ---
-                // Resolve display_name to a String
                 let display_name: Option<String> = match db
                     .call({
                         let user_id = user_id.clone();
@@ -264,7 +271,6 @@ async fn handle_socket(
                 };
                 let display_name = display_name.unwrap_or_else(|| user_id.clone());
 
-                // get correct permission of the user for the canvas
                 let perm: String = db
                     .call({
                         let user_id = user_id.clone();
@@ -304,6 +310,11 @@ async fn handle_socket(
                 if !subscribed.contains(&canvas_id) {
                     continue;
                 }
+
+                // Persist event to database
+                let event = json!({"type":"addShape","canvasId":canvas_id,"shape":shape});
+                let _ = append_canvas_event(&db, &canvas_id, &event).await;
+
                 {
                     let mut map = events.lock().await;
                     map.entry(canvas_id.clone())
@@ -322,6 +333,11 @@ async fn handle_socket(
                 if !subscribed.contains(&canvas_id) {
                     continue;
                 }
+
+                // Persist event to database
+                let event = json!({"type":"deleteShape","canvasId":canvas_id,"shapeId":shape_id});
+                let _ = append_canvas_event(&db, &canvas_id, &event).await;
+
                 {
                     let mut map = events.lock().await;
                     map.entry(canvas_id.clone()).or_default().push(json!({
@@ -749,4 +765,44 @@ pub async fn broadcast_to_canvas_except(
             }
         }
     }
+}
+
+async fn append_canvas_event(
+    db: &Db,
+    canvas_id: &str,
+    event: &serde_json::Value,
+) -> Result<(), tokio_rusqlite::Error> {
+    let cid = canvas_id.to_string();
+    let payload = event.to_string(); // store as TEXT
+    db.call(move |conn| {
+        conn.execute(
+            "INSERT INTO canvas_events (canvas_id, event_json) VALUES (?1, ?2)",
+            (&cid, &payload),
+        )?;
+        Ok(())
+    }).await
+}
+
+async fn load_canvas_events(
+    db: &Db,
+    canvas_id: &str,
+) -> Result<Vec<serde_json::Value>, tokio_rusqlite::Error> {
+    let cid = canvas_id.to_string();
+    db.call(move |conn| {
+        let mut st = conn.prepare(
+            "SELECT event_json
+               FROM canvas_events
+              WHERE canvas_id = ?1
+              ORDER BY id ASC",
+        )?;
+        let mut rows = st.query([&cid])?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next()? {
+            let s: String = r.get(0)?;
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) {
+                out.push(v);
+            }
+        }
+        Ok(out)
+    }).await
 }

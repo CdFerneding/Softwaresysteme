@@ -534,15 +534,6 @@ async function connectWebSocket(canvasId: string) {
                 attachModeratedToggleUI(canvasId, currentClientPerm, moderated, socket);
 
                 renderParticipantsList(msg.participants || [], currentClientPerm, canvasId, socket, msg.selfUserId ?? msg.self_user_id);
-
-                // 3) replay past events (addShape/deleteShape)
-                for (const e of msg.eventsForCanvas || []) {
-                    if (e.type === "addShape") {
-                        // call your local Canvas add function with e.shape
-                    } else if (e.type === "deleteShape") {
-                        // call your local Canvas delete with e.shapeId
-                    }
-                }
                 return;
             }
             case "addShape": {

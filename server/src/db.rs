@@ -4,12 +4,11 @@ use tokio_rusqlite::Connection;
 pub async fn open_and_init(db_path: &str) -> Result<Connection, Box<dyn std::error::Error>> {
     let db = Connection::open(db_path).await?;
 
-    // run schema creation inside the blocking thread
     db.call(|conn| {
-        //conn.execute("DROP TABLE IF EXISTS users", [])?;
-        conn.execute("DROP TABLE IF EXISTS canvas_permissions", [])?;
+        // conn.execute("DROP TABLE IF EXISTS users", [])?;
+        // conn.execute("DROP TABLE IF EXISTS canvas_permissions", [])?;
 
-        // Do NOT annotate error types; let inference handle rusqlite types internally.
+        // Users
         conn.execute(
             "CREATE TABLE IF NOT EXISTS users (
                 user_id TEXT PRIMARY KEY,
@@ -20,6 +19,7 @@ pub async fn open_and_init(db_path: &str) -> Result<Connection, Box<dyn std::err
             [],
         )?;
 
+        // Canvas permissions
         conn.execute(
             "CREATE TABLE IF NOT EXISTS canvas_permissions (
                 user_id  TEXT NOT NULL,
@@ -31,7 +31,25 @@ pub async fn open_and_init(db_path: &str) -> Result<Connection, Box<dyn std::err
             [],
         )?;
 
-        Ok(()) // <- plain Ok
+        // NEW: persisted events
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS canvas_events (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                canvas_id  TEXT NOT NULL,
+                event_json TEXT NOT NULL,
+                created_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+            )",
+            [],
+        )?;
+
+        // helpful index for replay ordering/filtering
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_canvas_events_canvas_time
+             ON canvas_events(canvas_id, id)",
+            [],
+        )?;
+
+        Ok(())
     }).await?;
 
     Ok(db)
