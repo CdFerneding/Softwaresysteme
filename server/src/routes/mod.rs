@@ -9,7 +9,7 @@ use crate::routes::{
     canvases::{get_canvases_handler, create_canvas_handler, delete_canvas_handler, unsubscribe_canvas_handler, exists_canvas_handler},
 };
 use crate::jwt::{check_jwt_handler, jwt_log_handler, jwt_refresh_handler};
-use crate::state::{Db, Secret, AllClients, CanvasEvents};
+use crate::state::{Db, Secret, AllClients, CanvasEvents, ModeratedByCanvas};
 
 pub mod static_html;
 pub mod ws;
@@ -17,7 +17,7 @@ pub mod auth;
 pub mod profile;
 pub mod canvases;
 
-pub fn build_router(db: Db, secret: Secret, clients: AllClients, events: CanvasEvents) -> Router {
+pub fn build_router(db: Db, secret: Secret, clients: AllClients, events: CanvasEvents, moderated_by_canvas: ModeratedByCanvas) -> Router {
     let static_service = ServeDir::new("dest/static");
     Router::new()
         .route("/", get(index))
@@ -38,4 +38,5 @@ pub fn build_router(db: Db, secret: Secret, clients: AllClients, events: CanvasE
         .layer(Extension(secret))
         .layer(Extension(clients))
         .layer(Extension(events))
+        .layer(Extension(moderated_by_canvas.clone()))
 }

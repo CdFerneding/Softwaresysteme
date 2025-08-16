@@ -1,4 +1,4 @@
-import { canvasWidth, canvasHeight, colorMap } from "./consts.js";
+import { canvasWidth, canvasHeight } from "./consts.js";
 import { Point2D } from "./geometry.js";
 import { EventLog, renderEventStream } from "./ui.js";
 import { Line, Rectangle, Circle, Triangle, AbstractShape } from "./shapes.js";
@@ -10,21 +10,19 @@ export class Canvas implements ShapeManager {
     private shapes: Record<number, Shape> = {};
     private selectedShapeIds = new Set<number>();
     private shapeOrder: number[] = [];
+    /** When true, we are applying history/remote events and must not re-log/broadcast. */
     public isReplaying = false;
 
+    // Drag state
     private dragStart: Point2D | null = null;
     private dragShape: Shape | null = null;
-    private draggedShapes: { shape: Shape, origin: Point2D }[] | null = null;
+    private draggedShapes: { shape: Shape; origin: Point2D }[] | null = null;
     private isDragging = false;
     private dragOrigin: Point2D | null = null;
 
-    private readOnly = false;
-    private localDrawingEnabled = true;  
-    setReadOnly(v: boolean) { this.readOnly = v; }
-    
-    public setLocalDrawingEnabled(v: boolean) {
-        this.localDrawingEnabled = v;
-    }
+    /** Single flag to allow/deny local user edits on this client. */
+    private localInputEnabled = true;
+    public setLocalDrawingEnabled(v: boolean) { this.localInputEnabled = v; }
 
     constructor(
         canvasDomElement: HTMLCanvasElement,
@@ -40,6 +38,7 @@ export class Canvas implements ShapeManager {
         canvasDomElement.addEventListener("mousedown", createMouseHandler("handleMouseDown", toolarea));
         canvasDomElement.addEventListener("mouseup", createMouseHandler("handleMouseUp", toolarea));
 
+        // Pass mouse events to the currently selected tool/factory.
         function createMouseHandler(methodName: string, tool: ToolArea) {
             return function (this: HTMLCanvasElement, e: MouseEvent) {
                 e = e || (window.event as MouseEvent);
@@ -52,14 +51,15 @@ export class Canvas implements ShapeManager {
             };
         }
 
-        // context menu
+        // Context menu (right-click)
         canvasDomElement.addEventListener("contextmenu", (e) => {
             e.preventDefault();
             if (this.selectedShapeIds.size > 0) this.showContextMenu(e.pageX, e.pageY);
         });
 
-        // drag logic (mousedown / mousemove / mouseup)
+        // Drag logic (mousedown / mousemove / mouseup)
         canvasDomElement.addEventListener("mousedown", (e) => {
+            if (!this.localInputEnabled) return;
             const x = e.pageX - canvasDomElement.offsetLeft, y = e.pageY - canvasDomElement.offsetTop;
             if (toolarea.getSelectedShape().constructor.name === "SelectionFactory") {
                 const selected = this.getSelectedShapes();
@@ -74,19 +74,34 @@ export class Canvas implements ShapeManager {
         });
 
         canvasDomElement.addEventListener("mousemove", (e) => {
+            if (!this.localInputEnabled) return;
             if (this.isDragging && this.draggedShapes && this.dragStart) {
                 const x = e.pageX - canvasDomElement.offsetLeft, y = e.pageY - canvasDomElement.offsetTop;
                 const dx = x - this.dragStart.x, dy = y - this.dragStart.y;
+
                 this.draggedShapes = this.draggedShapes.map(({ shape, origin }) => {
                     const current = this.shapes[shape.id];
                     this.removeShape(current, true, { source: "local" });
+
                     let next: Shape | undefined;
                     if (current instanceof Line) {
-                        next = new Line(new Point2D(current.from.x + dx, current.from.y + dy), new Point2D(current.to.x + dx, current.to.y + dy), current.id);
+                        next = new Line(
+                            new Point2D(current.from.x + dx, current.from.y + dy),
+                            new Point2D(current.to.x + dx, current.to.y + dy),
+                            current.id
+                        );
                     } else if (current instanceof Rectangle) {
-                        next = new Rectangle(new Point2D(current.from.x + dx, current.from.y + dy), new Point2D(current.to.x + dx, current.to.y + dy), current.id);
+                        next = new Rectangle(
+                            new Point2D(current.from.x + dx, current.from.y + dy),
+                            new Point2D(current.to.x + dx, current.to.y + dy),
+                            current.id
+                        );
                     } else if (current instanceof Circle) {
-                        next = new Circle(new Point2D(current.center.x + dx, current.center.y + dy), current.radius, current.id);
+                        next = new Circle(
+                            new Point2D(current.center.x + dx, current.center.y + dy),
+                            current.radius,
+                            current.id
+                        );
                     } else if (current instanceof Triangle) {
                         next = new Triangle(
                             new Point2D(current.p1.x + dx, current.p1.y + dy),
@@ -95,20 +110,25 @@ export class Canvas implements ShapeManager {
                             current.id
                         );
                     }
+
                     if (next && next instanceof AbstractShape && current instanceof AbstractShape) {
-                        next.fillColor = current.fillColor; next.strokeColor = current.strokeColor;
+                        next.fillColor = current.fillColor;
+                        next.strokeColor = current.strokeColor;
                     }
                     if (next) { this.addShape(next, true, { source: "local" }); return { shape: next, origin }; }
                     return { shape: current, origin };
                 });
+
                 this.dragStart = new Point2D(x, y);
             }
         });
 
         canvasDomElement.addEventListener("mouseup", (e) => {
+            if (!this.localInputEnabled) return;
             if (this.isDragging && this.draggedShapes && this.dragOrigin) {
                 const x = e.pageX - canvasDomElement.offsetLeft, y = e.pageY - canvasDomElement.offsetTop;
                 const dx = x - this.dragOrigin.x, dy = y - this.dragOrigin.y;
+
                 if ((dx !== 0 || dy !== 0) && this.eventLog && !this.isReplaying) {
                     const shapes = this.draggedShapes.map(({ shape }) => shape.clone());
                     const origins = this.draggedShapes.map(({ origin }) => origin);
@@ -118,7 +138,11 @@ export class Canvas implements ShapeManager {
                     this.eventLog.log({ type: "move", shapes, origins, destinations, strokeColors, fillColors });
                     this.renderEventUI();
                 }
-                this.isDragging = false; this.dragStart = null; this.dragShape = null; this.dragOrigin = null; this.draggedShapes = null;
+                this.isDragging = false;
+                this.dragStart = null;
+                this.dragShape = null;
+                this.dragOrigin = null;
+                this.draggedShapes = null;
             }
         });
     }
@@ -138,56 +162,87 @@ export class Canvas implements ShapeManager {
         return this;
     }
 
-    addShape(shape: Shape, redraw = true, opts: { source?: "local" | "remote" | "replay" }): this {
+    addShape(
+        shape: Shape,
+        redraw = true,
+        opts: { source?: "local" | "remote" | "replay" } = {}
+    ): this {
         const source = opts.source ?? "local";
-        if (!this.localDrawingEnabled && source === "local") { return this; }
-        if (this.readOnly && !this.isReplaying) { return this; }
-        if (shape.id === null || shape.id === undefined) {
-            return this;
-        }
+        // Block only local edits when disabled
+        if (source === "local" && !this.localInputEnabled) return this;
+
+        if (shape.id === null || shape.id === undefined) return this;
+
         this.shapes[shape.id] = shape;
-        this.shapeOrder.push(shape.id);
-        if (!redraw && this.eventLog && !this.isReplaying) { this.eventLog.log({ type: "add", shape: shape.clone() }); this.renderEventUI(); }
+        if (!this.shapeOrder.includes(shape.id)) this.shapeOrder.push(shape.id);
+
+        // Log/broadcast only for local committed actions (see factories using redraw=false)
+        if (!redraw && this.eventLog && !this.isReplaying && source === "local") {
+            this.eventLog.log({ type: "add", shape: shape.clone() });
+            this.renderEventUI();
+        }
         return redraw ? this.draw() : this;
     }
-    removeShape(shape: Shape, redraw = true, opts: { source?: "local" | "remote" | "replay" }): this {
+
+    removeShape(
+        shape: Shape,
+        redraw = true,
+        opts: { source?: "local" | "remote" | "replay" } = {}
+    ): this {
         const source = opts.source ?? "local";
-        if (!this.localDrawingEnabled && source === "local") { return this; }
-        if (this.readOnly && !this.isReplaying) { return this; }
+        if (source === "local" && !this.localInputEnabled) return this;
+
         delete this.shapes[shape.id];
         this.shapeOrder = this.shapeOrder.filter(id => id !== shape.id);
-        if (!redraw && this.eventLog && !this.isReplaying) { this.eventLog.log({ type: "remove", shapeId: shape.id }); this.renderEventUI(); }
+
+        if (!redraw && this.eventLog && !this.isReplaying && source === "local") {
+            this.eventLog.log({ type: "remove", shapeId: shape.id });
+            this.renderEventUI();
+        }
         return redraw ? this.draw() : this;
     }
-    removeShapeWithId(id: number, redraw = true, opts: { source?: "local" | "remote" | "replay" }): this {
+
+    removeShapeWithId(
+        id: number,
+        redraw = true,
+        opts: { source?: "local" | "remote" | "replay" } = {}
+    ): this {
         const source = opts.source ?? "local";
-        if (!this.localDrawingEnabled && source === "local") { return this; }
-        if (this.readOnly && !this.isReplaying) { return this; }
+        if (source === "local" && !this.localInputEnabled) return this;
+
         delete this.shapes[id];
         this.shapeOrder = this.shapeOrder.filter(_id => _id !== id);
         return redraw ? this.draw() : this;
     }
+
     getAllShapes(): Shape[] { return Object.values(this.shapes); }
 
     clearSelection() {
-        if (this.readOnly && !this.isReplaying) { return; }
+        if (!this.localInputEnabled) return;
         this.selectedShapeIds.clear();
         if (this.eventLog && !this.isReplaying) {
             this.eventLog.log({ type: "clearSelection" });
             this.renderEventUI();
         }
     }
+
     getSelectedShapes() { return Array.from(this.selectedShapeIds).map(id => this.shapes[id]); }
+
     setSelectedShape(shape: Shape) {
-        if (this.readOnly && !this.isReplaying) { return; }
+        if (!this.localInputEnabled) return;
         const same = this.selectedShapeIds.size === 1 && this.selectedShapeIds.has(shape.id);
         if (!same) {
-            this.selectedShapeIds.clear(); this.selectedShapeIds.add(shape.id);
-            if (this.eventLog && !this.isReplaying) { this.eventLog.log({ type: "select", shapeIds: [shape.id] }); this.renderEventUI(); }
+            this.selectedShapeIds.clear();
+            this.selectedShapeIds.add(shape.id);
+            if (this.eventLog && !this.isReplaying) {
+                this.eventLog.log({ type: "select", shapeIds: [shape.id] });
+                this.renderEventUI();
+            }
         }
     }
+
     addToSelection(shape: Shape) {
-        if (this.readOnly && !this.isReplaying) { return; }
+        if (!this.localInputEnabled) return;
         const before = Array.from(this.selectedShapeIds).sort().join(",");
         this.selectedShapeIds.add(shape.id);
         const after = Array.from(this.selectedShapeIds).sort().join(",");
@@ -198,74 +253,100 @@ export class Canvas implements ShapeManager {
     }
 
     showContextMenu(x: number, y: number) {
-        if (this.readOnly && !this.isReplaying) { return; }
+        if (!this.localInputEnabled) return;
         const menu = document.getElementById("contextMenu");
-        if (menu) { menu.style.left = `${x}px`; menu.style.top = `${y}px`; menu.style.display = "block"; }
+        if (menu) {
+            menu.style.left = `${x}px`;
+            menu.style.top = `${y}px`;
+            menu.style.display = "block";
+        }
         const fill = document.getElementById("fillColorSelect") as HTMLSelectElement | null;
         const stroke = document.getElementById("strokeColorSelect") as HTMLSelectElement | null;
         if (fill) fill.value = "";
         if (stroke) stroke.value = "";
     }
-    hideContextMenu() { const m = document.getElementById("contextMenu"); if (m) m.style.display = "none"; }
+    hideContextMenu() {
+        const m = document.getElementById("contextMenu");
+        if (m) m.style.display = "none";
+    }
 
     deleteSelectedShapes() {
-        if (this.readOnly && !this.isReplaying) { return; }
+        if (!this.localInputEnabled) return;
         this.selectedShapeIds.forEach(id => {
             delete this.shapes[id];
             this.shapeOrder = this.shapeOrder.filter(_id => _id !== id);
-            if (this.eventLog && !this.isReplaying) { this.eventLog.log({ type: "remove", shapeId: id }); this.renderEventUI(); }
+            if (this.eventLog && !this.isReplaying) {
+                this.eventLog.log({ type: "remove", shapeId: id });
+                this.renderEventUI();
+            }
         });
         this.clearSelection();
         this.draw();
     }
 
     setFillColorForSelection(color: string) {
-        if (this.readOnly && !this.isReplaying) { return; }
+        if (!this.localInputEnabled) return;
         const ids: number[] = [];
         for (const id of this.selectedShapeIds) {
             const s: any = this.shapes[id];
             if (s instanceof AbstractShape) { s.fillColor = color; ids.push(id); }
         }
-        if (ids.length && this.eventLog && !this.isReplaying) { this.eventLog.log({ type: "fillColor", shapeIds: ids, color }); this.renderEventUI(); }
+        if (ids.length && this.eventLog && !this.isReplaying) {
+            this.eventLog.log({ type: "fillColor", shapeIds: ids, color });
+            this.renderEventUI();
+        }
         this.draw();
     }
+
     setStrokeColorForSelection(color: string) {
-        if (this.readOnly && !this.isReplaying) { return; }
+        if (!this.localInputEnabled) return;
         const ids: number[] = [];
         for (const id of this.selectedShapeIds) {
             const s: any = this.shapes[id];
             if (s instanceof AbstractShape) { s.strokeColor = color; ids.push(id); }
         }
-        if (ids.length && this.eventLog && !this.isReplaying) { this.eventLog.log({ type: "strokeColor", shapeIds: ids, color }); this.renderEventUI(); }
+        if (ids.length && this.eventLog && !this.isReplaying) {
+            this.eventLog.log({ type: "strokeColor", shapeIds: ids, color });
+            this.renderEventUI();
+        }
         this.draw();
     }
 
-    moveSelectionToFront() { 
-        if (this.readOnly && !this.isReplaying) { return; }
-        const ids = [...this.selectedShapeIds]; 
+    moveSelectionToFront() {
+        if (!this.localInputEnabled) return;
+        const ids = [...this.selectedShapeIds];
         this.shapeOrder = this.shapeOrder.filter(id => !this.selectedShapeIds.has(id));
         this.shapeOrder.push(...ids);
-        if (this.eventLog && ids.length && !this.isReplaying) { 
-            this.eventLog.log({ type: "zOrder", shapeIds: ids, direction: "front" }); 
-            this.renderEventUI(); 
-        } 
-        this.draw();
-    }
-    moveSelectionToBack() { 
-        if (this.readOnly && !this.isReplaying) { return; }
-        const ids = [...this.selectedShapeIds]; 
-        this.shapeOrder = this.shapeOrder.filter(id => !this.selectedShapeIds.has(id)); 
-        this.shapeOrder.unshift(...ids); 
-        if (this.eventLog && ids.length && !this.isReplaying) { 
-            this.eventLog.log({ type: "zOrder", shapeIds: ids, direction: "back" }); 
-            this.renderEventUI(); 
-        } 
+        if (this.eventLog && ids.length && !this.isReplaying) {
+            this.eventLog.log({ type: "zOrder", shapeIds: ids, direction: "front" });
+            this.renderEventUI();
+        }
         this.draw();
     }
 
-    reset() { this.shapes = {}; this.shapeOrder = []; this.selectedShapeIds.clear(); }
+    moveSelectionToBack() {
+        if (!this.localInputEnabled) return;
+        const ids = [...this.selectedShapeIds];
+        this.shapeOrder = this.shapeOrder.filter(id => !this.selectedShapeIds.has(id));
+        this.shapeOrder.unshift(...ids);
+        if (this.eventLog && ids.length && !this.isReplaying) {
+            this.eventLog.log({ type: "zOrder", shapeIds: ids, direction: "back" });
+            this.renderEventUI();
+        }
+        this.draw();
+    }
 
-    public renderEventUI() { if (this.timelineContainer && this.eventLog) renderEventStream(this.timelineContainer, this.eventLog, this); }
+    reset() {
+        this.shapes = {};
+        this.shapeOrder = [];
+        this.selectedShapeIds.clear();
+    }
+
+    public renderEventUI() {
+        if (this.timelineContainer && this.eventLog) {
+            renderEventStream(this.timelineContainer, this.eventLog, this);
+        }
+    }
 
     getShapeOrigin(shape: Shape): Point2D {
         if (shape instanceof Line) return shape.from;

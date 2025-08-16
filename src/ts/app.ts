@@ -335,7 +335,6 @@ const canWrite = (perm: Perm | "", moderated: boolean) =>
 
 function setWriteEnabled(flag: boolean) {
     writeEnabled = flag;
-    console.log("entered app.ts:setWriteEnabled");
     import("./drawer/index.js").then(({ setDrawingEnabled }) => setDrawingEnabled(flag));
 }
 
@@ -397,9 +396,11 @@ function makeParticipantLi(
             socket?.send(JSON.stringify({
                 type: "updatePermission",
                 canvasId,
-                participant: {userId: p.user_id,
-                displayName: p.display_name,
-                perm: newPerm},
+                participant: {
+                    userId: p.user_id,
+                    displayName: p.display_name,
+                    perm: newPerm
+                },
             }));
         };
 
@@ -499,7 +500,7 @@ async function connectWebSocket(canvasId: string) {
         }
 
         if (msg.canvasId && activeCanvasId && msg.canvasId !== activeCanvasId) {
-            return; 
+            return;
         }
 
         switch (msg.type) {
@@ -526,7 +527,7 @@ async function connectWebSocket(canvasId: string) {
                 init(canvasId, sendAddShape, sendDeleteShape);
 
                 currentClientPerm = (msg.clientPerm ?? msg.client_perm ?? "") as Perm | "";
-                moderated = !!msg.moderated;            
+                moderated = msg.moderated;
                 selfUserId = msg.selfUserId ?? msg.self_user_id ?? selfUserId;
 
                 setWriteEnabled(canWrite(currentClientPerm, moderated));
@@ -571,7 +572,7 @@ async function connectWebSocket(canvasId: string) {
             case "permissionUpdated": {
                 const p = msg.participant;
                 upsertParticipant(p, currentClientPerm, canvasId, socket, selfUserId);
-                if(!selfUserId) await ensureSelfUserId();
+                if (!selfUserId) await ensureSelfUserId();
                 if (p.user_id === selfUserId) {
                     currentClientPerm = p.perm as Perm;
                     setWriteEnabled(canWrite(currentClientPerm, moderated));
@@ -662,76 +663,76 @@ const navigateTo = async (url: string) => {
 
 // moderated canvas toggle display
 function attachModeratedToggleUI(
-  canvasId: string,
-  myPerm: Perm | "",
-  moderated: boolean,
-  socket: WebSocket | null
+    canvasId: string,
+    myPerm: Perm | "",
+    moderated: boolean,
+    socket: WebSocket | null
 ) {
-  const canToggle = ["M", "CO", "O"].includes(myPerm as any);
+    const canToggle = ["M", "CO", "O"].includes(myPerm as any);
 
-  // Put the toggle above the canvas
-  const canvasCol =
-    document.getElementById("canvasCol") ??
-    document.getElementById("drawArea")?.parentElement ??
-    document.body;
+    // Put the toggle above the canvas
+    const canvasCol =
+        document.getElementById("canvasCol") ??
+        document.getElementById("drawArea")?.parentElement ??
+        document.body;
 
-  let wrap = document.getElementById("moderatedWrap");
-  const drawArea = document.getElementById("drawArea");
+    let wrap = document.getElementById("moderatedWrap");
+    const drawArea = document.getElementById("drawArea");
 
-  if (!wrap) {
-    wrap = document.createElement("div");
-    wrap.id = "moderatedWrap";
-    wrap.style.margin = "8px 0";
-    // ensure it's above the canvas
-    if (drawArea) {
-      canvasCol.insertBefore(wrap, drawArea);
+    if (!wrap) {
+        wrap = document.createElement("div");
+        wrap.id = "moderatedWrap";
+        wrap.style.margin = "8px 0";
+        // ensure it's above the canvas
+        if (drawArea) {
+            canvasCol.insertBefore(wrap, drawArea);
+        } else {
+            canvasCol.prepend(wrap);
+        }
     } else {
-      canvasCol.prepend(wrap);
+        // if it somehow moved, re-place it above the canvas
+        if (drawArea && wrap.nextElementSibling !== drawArea) {
+            canvasCol.insertBefore(wrap, drawArea);
+        }
     }
-  } else {
-    // if it somehow moved, re-place it above the canvas
-    if (drawArea && wrap.nextElementSibling !== drawArea) {
-      canvasCol.insertBefore(wrap, drawArea);
-    }
-  }
 
-  // Build/refresh content
-  wrap.innerHTML = "";
-  const label = document.createElement("label");
-  label.style.display = "inline-flex";
-  label.style.gap = "6px";
-  label.style.alignItems = "center";
+    // Build/refresh content
+    wrap.innerHTML = "";
+    const label = document.createElement("label");
+    label.style.display = "inline-flex";
+    label.style.gap = "6px";
+    label.style.alignItems = "center";
 
-  const cb = document.createElement("input");
-  cb.type = "checkbox";
-  cb.id = "moderatedToggle";
-  cb.checked = moderated;
-  cb.disabled = !canToggle;
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.id = "moderatedToggle";
+    cb.checked = moderated;
+    cb.disabled = !canToggle;
 
-  const txt = document.createElement("span");
-  txt.textContent = "Moderated mode (only V and above can draw)";
+    const txt = document.createElement("span");
+    txt.textContent = "Moderated mode (only V and above can draw)";
 
-  label.appendChild(cb);
-  label.appendChild(txt);
-  wrap.appendChild(label);
+    label.appendChild(cb);
+    label.appendChild(txt);
+    wrap.appendChild(label);
 
-  // Always attach handler; gate by disabled + socket state
-  cb.onchange = () => {
-    if (cb.disabled) return;
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: "setModerated", canvasId, moderated: cb.checked }));
-    }
-  };
+    // Always attach handler; gate by disabled + socket state
+    cb.onchange = () => {
+        if (cb.disabled) return;
+        if (socket?.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: "setModerated", canvasId, moderated: cb.checked }));
+        }
+    };
 }
 
 async function ensureSelfUserId(): Promise<string | undefined> {
-  if (selfUserId) return selfUserId;
-  try {
-    const r = await fetch("/api/profile", { credentials: "include" });
-    if (r.ok) {
-      const j = await r.json();
-      selfUserId = j.user_id ?? j.userId ?? selfUserId;
-    }
-  } catch { /* ignore */ }
-  return selfUserId;
+    if (selfUserId) return selfUserId;
+    try {
+        const r = await fetch("/api/profile", { credentials: "include" });
+        if (r.ok) {
+            const j = await r.json();
+            selfUserId = j.user_id ?? j.userId ?? selfUserId;
+        }
+    } catch { /* ignore */ }
+    return selfUserId;
 }

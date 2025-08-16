@@ -80,20 +80,11 @@ Added permission handling to the /canvas/id page with "updatePermission" as an e
 Implementing addShape and deleteShape is a design choice as sending the addShape event on every redraw would spam the websocket but users would be able to observe other users drawing live and not only get the broadcasted finished shape. The easiest way of implementation would be to handle the addShape and deleteShape ws client-messages in ui.ts:log(), as that is where the finished shapes are logged.  
 HOWEVER: this would result in weird behaviour for the users. E.g. when participant1 (p1) is moving a shape, the finished location would only be displayed to p2 at the end of move. If p2 decides to move the same shape before p1 is finished, he could still AND edit/move/delete the shape. I am unsure what would happen in that case (which is bad).   
 SOLUTION: While the task is not talking about this problem, this is legitimate concern, as all users could get problems during drawing.  
-  
-If "eventsForCanas" history on participantJoined should truly be persistent, it would need to be in the database. Because, if a participant is getting the list from other participants, the list would be empty if they are the first to rejoin a canvas (after a day for example). If this is not done, the canvas would only be live, not persistent (which would solve the task as well according to the tasks wording). 
-
-
-  
-Events:  
-- registerForCanvas: the new ws-connection is getting a client_id, which is being sent to the client as well for the generation of shape_ids. Also, the participants of the canvas_id are sent to the client_id for information of permissions and management for the owner/moderators. Finally, the canvas_events are sent to the user, while he is being updated for new addShape and deleteShape events. When new users join a canvas, their JWT is updates, with that new connections also entering the database with ground level permissions (R).  
-This event updates the users database entry. Through this update, the user will be able to see this canvas in his home-page and another call for jwt_gen (/api/jwt-refresh) will generate an up to data cookie (with all canvases this user has in the database).  
     
-TODO:  
-- Managing event "eventsForCanvas". If the canvas events are not saved in database, a client could request the events from another participant (which has them saved in the already generating "timelineContainer" [from Blatt 4]). Also: remove the buttons on the timelineContainer elements.   
-- Generating shape_ids with client_id      
-- [since broadcasting already works, communicating addShape and deleteShape should work fine]  
+Implemented the moderated state as a toggle. If a user leaves and rejoins the moderated state would be automatically off, allowing "W" participants to desync from moderators. Therefore adding "moderated":bool to the "registered" ws-message.  
 
+If "eventsForCanas" history on participantJoined should truly be persistent, it would need to be in the database. Because, if a participant is getting the list from other participants, the list would be empty if they are the first to rejoin a canvas (after a day for example). If this is not done, the canvas would only be live, not persistent (which would solve the task as well according to the tasks wording). Database (persistent) solution will be tried.   
+  
 TODO (optional): 
 - While not a specified requirement during this task, Blatt 1 had the hashes for static ressources.  
 - Also fix browser functionality "back" and "forward" to the site does not reload (manage site history).  

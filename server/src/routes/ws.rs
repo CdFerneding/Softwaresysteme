@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use tokio::{sync::mpsc, task};
 
 use crate::jwt::{derive_client_id, get_jwt_from_cookies, verify_jwt};
-use crate::state::{AllClients, CanvasEvents, Db, Secret};
+use crate::state::{AllClients, CanvasEvents, Db, Secret, ModeratedByCanvas};
 use crate::models::{Participant};
 
 #[derive(Deserialize)]
@@ -105,6 +105,7 @@ pub async fn ws_handler(
     Extension(clients): Extension<AllClients>,
     Extension(db): Extension<Db>,
     Extension(events): Extension<CanvasEvents>,
+    Extension(moderated_map): Extension<ModeratedByCanvas>,
 ) -> impl IntoResponse {
     // ---- Auth from cookie JWT ----
     let token = match get_jwt_from_cookies(&headers) {
@@ -121,7 +122,7 @@ pub async fn ws_handler(
     let user_email = claims.email.clone();
 
     ws.on_upgrade(move |socket| {
-        handle_socket(socket, client_id, user_email, clients, db, secret, events)
+        handle_socket(socket, client_id, user_email, clients, db, secret, events, moderated_map)
     })
 }
 
@@ -133,6 +134,7 @@ async fn handle_socket(
     db: Db,
     _secret: Secret,
     events: CanvasEvents,
+    moderated_map: ModeratedByCanvas,
 ) {
     let (tx, mut rx) = mpsc::unbounded_channel::<Message>();
     let (mut sender, mut receiver) = socket.split();
@@ -223,10 +225,16 @@ async fn handle_socket(
                     .await
                     .unwrap_or_else(|_| "R".to_string());
 
+                let moderated_state = {
+                    let mm = moderated_map.lock().await;
+                    *mm.get(&canvas_id).unwrap_or(&false)
+                };
+
                 // --- send one "registered" packet back ---
                 let payload = json!({
                     "type": "registered",
                     "canvasId": canvas_id,
+                    "moderated": moderated_state,
                     "clientId": client_id,
                     "selfUserId": user_id,
                     "clientPerm": client_perm,
@@ -454,6 +462,10 @@ async fn handle_socket(
                     .to_string()
                     .into(),
                 );
+                {
+                    let mut mm = moderated_map.lock().await;
+                    mm.insert(canvas_id.clone(), moderated);
+                }
 
                 broadcast_to_canvas_except(&clients, &canvas_id, &client_id, msg).await;
             }

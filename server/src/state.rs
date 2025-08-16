@@ -11,3 +11,6 @@ pub type ClientsForCanvas = HashMap<String, Tx>;
 pub type AllClients = Arc<Mutex<HashMap<String, ClientsForCanvas>>>;
 
 pub type CanvasEvents = Arc<Mutex<HashMap<String, Vec<serde_json::Value>>>>;
+
+// moderated state per canvas
+pub type ModeratedByCanvas = Arc<Mutex<HashMap<String, bool>>>;

@@ -8,10 +8,15 @@ import { TriangleFactory } from "./factories/triangle_factory.js";
 import { SelectionFactory } from "./factories/selection_factory.js";
 import type { ShapeManager } from "./types.js";
 import { shapeFromWire, WireShape } from "./wire.js";
+import { colorMap } from "./consts.js";
 
 let currentToolArea: ToolArea | null = null;
 let currentCanvas: Canvas | null = null;
 let pendingWriteFlag: boolean | null = null; // if toggle called before init
+
+export function getCurrentCanvas() {
+    return currentCanvas;
+}
 
 export function init(
     canvasId: string,
@@ -62,15 +67,58 @@ export function init(
         setDrawingEnabled(pendingWriteFlag);
         pendingWriteFlag = null;
     }
+    // context menu listener
+    // context menu listener
+    const deleteBtn = document.getElementById("deleteSelected");
+    if (!deleteBtn) throw new Error("Delete button not found");
+    const fillSelect = document.getElementById("fillColorSelect") as HTMLSelectElement;
+    if (!fillSelect) throw new Error("Fill color select not found");
+    const strokeSelect = document.getElementById("strokeColorSelect") as HTMLSelectElement;
+    if (!strokeSelect) throw new Error("Stroke color select not found");
+    const bringToFrontBtn = document.getElementById("bringToFront");
+    if (!bringToFrontBtn) throw new Error("Bring to front button not found");
+    const sendToBackBtn = document.getElementById("sendToBack");
+    if (!sendToBackBtn) throw new Error("Send to back button not found");
 
-    // … your context-menu wiring remains the same …
+    deleteBtn.addEventListener("click", () => {
+        canvas.deleteSelectedShapes();
+        canvas.hideContextMenu();
+    });
+
+    fillSelect.addEventListener("change", () => {
+        const color = colorMap[fillSelect.value as keyof typeof colorMap];
+        canvas.setFillColorForSelection(color);
+        canvas.hideContextMenu();
+    });
+
+    strokeSelect.addEventListener("change", () => {
+        const color = colorMap[strokeSelect.value as keyof typeof colorMap];
+        canvas.setStrokeColorForSelection(color);
+        canvas.hideContextMenu();
+    });
+
+    document.addEventListener("click", (e) => {
+        // verstecke nur, wenn NICHT ins Kontextmenü geklickt wurde
+        const contextMenu = document.getElementById("contextMenu");
+        if (contextMenu && !contextMenu.contains(e.target as Node)) {
+            canvas.hideContextMenu();
+        }
+    });
+
+    bringToFrontBtn.addEventListener("click", () => {
+        canvas.moveSelectionToFront();
+        canvas.hideContextMenu();
+    });
+    sendToBackBtn.addEventListener("click", () => {
+        canvas.moveSelectionToBack();
+        canvas.hideContextMenu();
+    });
 }
 
 export function setDrawingEnabled(enabled: boolean) {
     if (currentToolArea) currentToolArea.setDrawingEnabled(enabled);
-    // optional: if you added local-input gating to Canvas:
-    if ((currentCanvas as any)?.setLocalDrawingEnabled) {
-        (currentCanvas as any).setLocalDrawingEnabled(enabled);
+    if (currentCanvas) {
+        currentCanvas.setLocalDrawingEnabled(enabled);
     } else if (!currentToolArea) {
         // if init hasn't happened yet, remember to apply later
         pendingWriteFlag = enabled;

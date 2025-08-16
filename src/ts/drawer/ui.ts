@@ -1,6 +1,7 @@
 import type { CanvasEvent } from "./types.js";
 import type { Canvas } from "./canvas.js";
 import { shapeToWire } from "./wire.js";
+import { getCurrentCanvas } from "./index.js";
 
 export class EventLog {
     private events: CanvasEvent[] = [];
@@ -10,17 +11,100 @@ export class EventLog {
         private sendDeleteShape: (id: number) => void
     ) {}
 
-    log(e: CanvasEvent, opts: { broadcast?:boolean } = {}) { 
+    log(e: CanvasEvent, opts: { broadcast?: boolean } = {}) {
         const { broadcast = true } = opts;
+        this.events.push(e);
 
-        this.events.push(e); 
-
-        // do not send event to websocket, if the event came from the ws in the first place
+        // If this event came from WS replay, do not rebroadcast.
         if (!broadcast) return;
 
         switch (e.type) {
-            case "add": this.sendAddShape(shapeToWire(e.shape)); break;
-            case "remove": this.sendDeleteShape(e.shapeId); break;
+            case "add": {
+                this.sendAddShape(shapeToWire(e.shape));
+                break;
+            }
+
+            case "remove": {
+                this.sendDeleteShape(e.shapeId);
+                break;
+            }
+
+            case "fillColor": {
+                const canvas = getCurrentCanvas();
+                if (!canvas) break;
+                for (const id of e.shapeIds) {
+                    const s = canvas.getAllShapes().find(s => s.id === id);
+                    if (!s) continue;                 // shape might be gone
+                    this.sendDeleteShape(id);         // drop old
+                    this.sendAddShape(shapeToWire(s)); // add with updated fill
+                }
+                break;
+            }
+
+            case "strokeColor": {
+                const canvas = getCurrentCanvas();
+                if (!canvas) break;
+                for (const id of e.shapeIds) {
+                    const s = canvas.getAllShapes().find(s => s.id === id);
+                    if (!s) continue;
+                    this.sendDeleteShape(id);
+                    this.sendAddShape(shapeToWire(s)); // add with updated stroke
+                }
+                break;
+            }
+
+            case "zOrder": {
+                const canvas = getCurrentCanvas();
+                if (!canvas) break;
+
+                const ids = new Set(e.shapeIds);
+
+                if (e.direction === "front") {
+                    // Bring selected to top: delete then re-add ONLY the selected (keeps others untouched).
+                    // Re-add in current draw order to preserve relative order among selected.
+                    const ordered: any[] =
+                        (canvas as any).getShapesInDrawOrder?.() ?? canvas.getAllShapes();
+                    for (const s of ordered) {
+                        if (!ids.has(s.id)) continue;
+                        this.sendDeleteShape(s.id);
+                        this.sendAddShape(shapeToWire(s));
+                    }
+                } else {
+                    // Send selected to back:
+                    // Rebuild full stack so selected end up behind others.
+                    const ordered: any[] =
+                        (canvas as any).getShapesInDrawOrder?.() ?? canvas.getAllShapes();
+
+                    // delete all
+                    for (const s of ordered) this.sendDeleteShape(s.id);
+
+                    // add selected first (back), then others (above)
+                    const selected = ordered.filter(s => ids.has(s.id));
+                    const others = ordered.filter(s => !ids.has(s.id));
+
+                    for (const s of selected) this.sendAddShape(shapeToWire(s));
+                    for (const s of others) this.sendAddShape(shapeToWire(s));
+                }
+                break;
+            }
+
+            case "move": {
+                // e.shapes already hold final geometry; colors come along in arrays.
+                for (let i = 0; i < e.shapes.length; i++) {
+                    const s = e.shapes[i];
+                    (s as any).strokeColor = e.strokeColors[i];
+                    (s as any).fillColor = e.fillColors[i];
+
+                    this.sendDeleteShape(s.id);
+                    this.sendAddShape(shapeToWire(s));
+                }
+                break;
+            }
+
+            // No WS broadcast for selection events
+            case "select":
+            case "clearSelection":
+                break;
         }
     }
     getEvents() { return this.events; }
