@@ -199,11 +199,6 @@ async fn handle_socket(
                     Err(_) => Vec::new(),
                 };
 
-                // --- load current event log for this canvas (from DB) ---
-                let current_events = load_canvas_events(&db, &canvas_id)
-                    .await
-                    .unwrap_or_default();
-
                 // get the client's permission from database
                 let client_perm: String = db
                     .call({
@@ -238,18 +233,6 @@ async fn handle_socket(
                     "participants": participants
                 });
                 let _ = tx.send(Message::Text(payload.to_string().into()));
-
-                // --- stream persisted events to THIS client (replay) ---
-                for ev in current_events {
-                    // Only forward types we support (defensive)
-                    match ev.get("type").and_then(|v| v.as_str()) {
-                        Some("addShape") | Some("deleteShape") => {
-                            // ensure the event contains this canvasId (your stored events already do)
-                            let _ = tx.send(Message::Text(ev.to_string().into()));
-                        }
-                        _ => { /* unknown types (shouldn't exist) */ }
-                    }
-                }
 
                 // --- broadcast "participantJoined" to others ---
                 let display_name: Option<String> = match db
@@ -304,6 +287,23 @@ async fn handle_socket(
                 );
 
                 broadcast_to_canvas_except(&clients, &canvas_id, &client_id, msg).await;
+
+                // --- load current event log for this canvas (from DB) ---
+                let current_events = load_canvas_events(&db, &canvas_id)
+                    .await
+                    .unwrap_or_default();
+
+                // --- stream persisted events to THIS client (replay) ---
+                for ev in current_events {
+                    // Only forward types we support (defensive)
+                    match ev.get("type").and_then(|v| v.as_str()) {
+                        Some("addShape") | Some("deleteShape") => {
+                            // ensure the event contains this canvasId (your stored events already do)
+                            let _ = tx.send(Message::Text(ev.to_string().into()));
+                        }
+                        _ => { /* unknown types (shouldn't exist) */ }
+                    }
+                }
             }
 
             InMsg::AddShape { canvas_id, shape } => {

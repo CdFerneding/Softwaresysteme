@@ -6,7 +6,8 @@ pub async fn open_and_init(db_path: &str) -> Result<Connection, Box<dyn std::err
 
     db.call(|conn| {
         // conn.execute("DROP TABLE IF EXISTS users", [])?;
-        // conn.execute("DROP TABLE IF EXISTS canvas_permissions", [])?;
+        conn.execute("DROP TABLE IF EXISTS canvas_permissions", [])?;
+        conn.execute("DROP TABLE IF EXISTS canvas_events", [])?;
 
         // Users
         conn.execute(
@@ -24,7 +25,7 @@ pub async fn open_and_init(db_path: &str) -> Result<Connection, Box<dyn std::err
             "CREATE TABLE IF NOT EXISTS canvas_permissions (
                 user_id  TEXT NOT NULL,
                 canvas_id TEXT NOT NULL,
-                perm      TEXT NOT NULL CHECK (perm IN ('R','W','V','M','O')),
+                perm      TEXT NOT NULL CHECK (perm IN ('R','W','V','M', 'CO','O')),
                 PRIMARY KEY (user_id, canvas_id),
                 FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
             )",

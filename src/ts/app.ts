@@ -1,5 +1,11 @@
-import { setShapeIdPrefixFromClientId } from "./drawer/shapes.js";
-import { WireShape } from "./drawer/wire.js";
+// type-only import for shapes used in function signatures (erased at runtime)
+import type { WireShape } from "./drawer/wire.js";
+
+let drawerMod: any | null = null;
+let shapesMod: any | null = null;
+let preloadDrawerPromise: Promise<void> | null = null;
+
+const murl = (rel: string) => new URL(rel, import.meta.url).href;
 
 // track jwt server side log (task 5.3) test
 let jwtLoggedThisSession = false;
@@ -76,6 +82,9 @@ const router = async () => {
             window.location.href = "/";
             return;
         }
+
+        // ensure modules are loaded before WS messages arrive
+        await preloadDrawer();
 
         connectWebSocket(newCanvasId);
     }
@@ -304,19 +313,19 @@ async function loadCanvases() {
 
 // ---------------- Helper functions ----------------
 function match(pathname: string): Match {
-    if (pathname === "/") return { html: "/static/html/home.html", protected: true };
-    if (pathname === "/login") return { html: "/static/html/login.html" };
-    if (pathname === "/register") return { html: "/static/html/register.html" };
-    if (pathname === "/profile") return { html: "/static/html/profile.html", protected: true };
+    if (pathname === "/") return { html: "html/home.html", protected: true };
+    if (pathname === "/login") return { html: "html/login.html" };
+    if (pathname === "/register") return { html: "html/register.html" };
+    if (pathname === "/profile") return { html: "html/profile.html", protected: true };
 
     const m = pathname.match(/^\/canvas\/([^/]+)$/);
     if (m) {
         //console.log("canvas path match!");
-        return { html: "/static/html/canvas.html", protected: true, params: { id: m[1] } };
+        return { html: "html/canvas.html", protected: true, params: { id: m[1] } };
     }
 
     // default
-    return { html: "/static/html/home.html", protected: true };
+    return { html: "html/home.html", protected: true };
 }
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
@@ -328,14 +337,18 @@ type Perm = (typeof PERM_ORDER)[number];
 let moderated = false;   // per-canvas flag
 let writeEnabled = false;
 
+// Track participants for the current canvas
+const participantsState = new Map<string, { user_id: string; display_name?: string; perm: Perm }>();
+
 const canWrite = (perm: Perm | "", moderated: boolean) =>
     moderated
         ? ["V", "M", "CO", "O"].includes(perm as any)   // moderated: W cannot draw
         : ["W", "V", "M", "CO", "O"].includes(perm as any); // normal: W and up can draw
 
-function setWriteEnabled(flag: boolean) {
+async function setWriteEnabled(flag: boolean) {
     writeEnabled = flag;
-    import("./drawer/index.js").then(({ setDrawingEnabled }) => setDrawingEnabled(flag));
+    const { setDrawingEnabled } = await import(murl("js/drawer/index.js"));
+    setDrawingEnabled(flag);
 }
 
 function cadEditParticipantPerm(actor: Perm | "", target: { user_id: string; perm: Perm }, selfUserId?: string) {
@@ -507,7 +520,8 @@ async function connectWebSocket(canvasId: string) {
             case "registered": {
                 clientId = msg.clientId;
                 if (!clientId) return;
-                setShapeIdPrefixFromClientId(clientId);
+
+                shapesMod.setShapeIdPrefixFromClientId(clientId);
 
                 // bound WS senders respect writeEnabled
                 const sendAddShape = (shape: WireShape) => {
@@ -523,8 +537,10 @@ async function connectWebSocket(canvasId: string) {
                     }
                 };
 
-                const { init } = await import("./drawer/index.js");
+                const { init } = await import(murl("js/drawer/index.js"));
                 init(canvasId, sendAddShape, sendDeleteShape);
+
+                //wait on the drawer before continuing 
 
                 currentClientPerm = (msg.clientPerm ?? msg.client_perm ?? "") as Perm | "";
                 moderated = msg.moderated;
@@ -533,43 +549,50 @@ async function connectWebSocket(canvasId: string) {
                 setWriteEnabled(canWrite(currentClientPerm, moderated));
                 attachModeratedToggleUI(canvasId, currentClientPerm, moderated, socket);
 
+                participantsState.clear();
+                for (const p of (msg.participants || [])) {
+                    participantsState.set(p.user_id, p);
+                }
+
                 renderParticipantsList(msg.participants || [], currentClientPerm, canvasId, socket, msg.selfUserId ?? msg.self_user_id);
                 return;
             }
             case "addShape": {
-                const { applyRemoteAdd } = await import("./drawer/index.js");
-                applyRemoteAdd(msg.shape);
+                drawerMod.applyRemoteAdd(msg.shape);
                 return;
             }
 
             case "deleteShape": {
-                const { applyRemoteDelete } = await import("./drawer/index.js");
-                applyRemoteDelete(msg.shapeId);
+                drawerMod.applyRemoteDelete(msg.shapeId);
                 return;
             }
 
             case "participantJoined": {
                 const p = msg.participant as { user_id: string; display_name?: string; perm: Perm };
+                participantsState.set(p.user_id, p);
                 upsertParticipant(p, currentClientPerm, canvasId, socket, selfUserId);
                 return;
             }
 
             case "participantLeft": {
                 const p = msg.participant as { user_id: string };
+                participantsState.delete(p.user_id);
                 removeParticipant(p.user_id);
                 return;
             }
 
             case "permissionUpdated": {
-                const p = msg.participant;
-                upsertParticipant(p, currentClientPerm, canvasId, socket, selfUserId);
+                const p = msg.participant as { user_id: string; display_name?: string; perm: Perm };
+                participantsState.set(p.user_id, p);
+
                 if (!selfUserId) await ensureSelfUserId();
+
                 if (p.user_id === selfUserId) {
+                    // 1) Update my own perm first
                     currentClientPerm = p.perm as Perm;
                     setWriteEnabled(canWrite(currentClientPerm, moderated));
 
-                    // update moderate toggle visibility:
-                    // update toggle ability
+                    // 2) Refresh moderated toggle ability
                     const cb = document.getElementById("moderatedToggle") as HTMLInputElement | null;
                     if (cb) {
                         const canToggleNow = ["M", "CO", "O"].includes(currentClientPerm as any);
@@ -577,7 +600,14 @@ async function connectWebSocket(canvasId: string) {
                     }
                     attachModeratedToggleUI(canvasId, currentClientPerm, moderated, socket);
 
+                    // 3) Re-render ALL participants using the new actor perm – this makes dropdowns appear
+                    renderParticipantsList([...participantsState.values()], currentClientPerm, canvasId, socket, selfUserId);
+
+                    // Optional: refresh token
                     fetch("/api/jwt-refresh", { credentials: "include" }).catch(() => { });
+                } else {
+                    // Only the target changed; just update that row (actor perm unchanged)
+                    upsertParticipant(p, currentClientPerm, canvasId, socket, selfUserId);
                 }
                 return;
             }
@@ -726,4 +756,18 @@ async function ensureSelfUserId(): Promise<string | undefined> {
         }
     } catch { /* ignore */ }
     return selfUserId;
+}
+
+export async function preloadDrawer(): Promise<void> {
+  if (!preloadDrawerPromise) {
+    preloadDrawerPromise = (async () => {
+      const [shapes, drawer] = await Promise.all([
+        import(murl("./js/drawer/shapes.js")),
+        import(murl("./js/drawer/index.js")),
+      ]);
+      shapesMod = shapes;
+      drawerMod = drawer;
+    })();
+  }
+  await preloadDrawerPromise;
 }

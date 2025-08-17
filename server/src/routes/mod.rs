@@ -1,4 +1,12 @@
-use axum::{Router, routing::{get, post}, Extension, routing::{any, delete}};
+use axum::{Router, 
+    routing::{get, post}, 
+    Extension, 
+    routing::{any, delete}, 
+    middleware::{self, Next},
+    extract::Request,
+    http::{header, HeaderValue},
+    response::Response,
+};
 use tower_http::services::ServeDir;
 
 use crate::routes::{
@@ -18,7 +26,11 @@ pub mod profile;
 pub mod canvases;
 
 pub fn build_router(db: Db, secret: Secret, clients: AllClients, events: CanvasEvents, moderated_by_canvas: ModeratedByCanvas) -> Router {
-    let static_service = ServeDir::new("dest/static");
+    // sub router that will get merged with the main router. Implements caching
+    let static_router = Router::new()
+        .nest_service("/static", ServeDir::new("dest/static"))
+        .layer(middleware::from_fn(cache_immutable_mw));
+    
     Router::new()
         .route("/", get(index))
         .route("/channel", get(ws_handler))
@@ -32,11 +44,22 @@ pub fn build_router(db: Db, secret: Secret, clients: AllClients, events: CanvasE
         .route("/api/profile", get(get_profile_handler))
         .route("/api/canvas", get(get_canvases_handler).post(create_canvas_handler))
         .route("/api/canvas/{canvas_id}", delete(delete_canvas_handler).post(unsubscribe_canvas_handler).get(exists_canvas_handler))
-        .nest_service("/static", static_service)
+        .merge(static_router)
         .fallback(any(index))
         .layer(Extension(db))
         .layer(Extension(secret))
         .layer(Extension(clients))
         .layer(Extension(events))
-        .layer(Extension(moderated_by_canvas.clone()))
+        .layer(Extension(moderated_by_canvas))
+}
+
+async fn cache_immutable_mw(req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    if res.headers().get(header::CACHE_CONTROL).is_none() {
+        res.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
+    res
 }
