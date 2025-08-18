@@ -1,15 +1,15 @@
 <h2>Canvas</h2> <!-- executing "init" with onload here won't work, because this is spa, and only the initial master.html was actually loaded and not handled by the app.ts -->
-<p>Wählen Sie auf der linken Seite Ihr Zeichwerkzeug aus.
-    Haben Sie eines ausgewählt, können Sie mit der Maus
-    die entsprechenden Figuren zeichen. Typischerweise, indem
-    Sie die Maus drücken, dann mit gedrückter Maustaste die
-    Form bestimmen, und dann anschließend die Maustaste loslassen.
+<p>Choose the object type on the left.
+    Once you have selected one, you can use the mouse
+    to draw the corresponding shapes. Typically, you would
+    press the mouse button, then while holding it down, define the
+    shape, and then release the mouse button.
 </p>
 
 <ul class="tools"></ul>
 <ul id="contextMenu"
     style="display: none; position: absolute; background: white; border: 1px solid #ccc; z-index: 1000;">
-    <li id="deleteSelected" style="padding: 5px; cursor: pointer;">Auswahl löschen</li>
+    <li id="deleteSelected" style="padding: 5px; cursor: pointer;">Delete Selection</li>
 
     <!-- Separator -->
     <li style="padding: 0 5px;">
@@ -17,14 +17,14 @@
     </li>
 
     <li style="padding: 5px;">
-        Füllfarbe:
+        Fill Color:
         <select id="fillColorSelect" value="transparent">
             <option value="transparent" selected>Transparent</option>
-            <option value="red">Rot</option>
-            <option value="green">Grün</option>
-            <option value="yellow">Gelb</option>
-            <option value="blue">Blau</option>
-            <option value="black">Schwarz</option>
+            <option value="red">Red</option>
+            <option value="green">Green</option>
+            <option value="yellow">Yellow</option>
+            <option value="blue">Blue</option>
+            <option value="black">Black</option>
         </select>
     </li>
 
@@ -34,13 +34,13 @@
     </li>
 
     <li style="padding: 5px;">
-        Linienfarbe:
+        Stroke Color:
         <select id="strokeColorSelect" value="black">
-            <option value="black" selected>Schwarz</option>
-            <option value="red">Rot</option>
-            <option value="green">Grün</option>
-            <option value="yellow">Gelb</option>
-            <option value="blue">Blau</option>
+            <option value="black" selected>Black</option>
+            <option value="red">Red</option>
+            <option value="green">Green</option>
+            <option value="yellow">Yellow</option>
+            <option value="blue">Blue</option>
         </select>
     </li>
 
@@ -49,8 +49,8 @@
         <hr style="margin: 4px 0; border: none; border-top: 1px solid #ccc;">
     </li>
 
-    <li id="bringToFront" style="padding: 5px; cursor: pointer;">In den Vordergrund</li>
-    <li id="sendToBack" style="padding: 5px; cursor: pointer;">In den Hintergrund</li>
+    <li id="bringToFront" style="padding: 5px; cursor: pointer;">Move to Front</li>
+    <li id="sendToBack" style="padding: 5px; cursor: pointer;">Move to Back</li>
 </ul>
 
 <div id="mainRow" style="display:flex; align-items:flex-start; gap:16px;">
@@ -68,7 +68,7 @@
 
   <!-- RIGHT: participants -->
   <div id="participantsCol" style="display:flex; flex-direction:column; gap:8px; min-width:220px;">
-    <h4 style="margin:0 0 6px;">Teilnehmende</h4>
+    <h4 style="margin:0 0 6px;">Participants</h4>
     <div id="participants"></div>
   </div>
 </div>

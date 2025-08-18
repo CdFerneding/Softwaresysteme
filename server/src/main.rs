@@ -20,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app: Router = routes::build_router(db, secret, clients, events, moderated_by_canvas);
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], 4200));
+    let addr = SocketAddr::from(([0, 0, 0, 0], 4200));
     println!("Listening on {}", addr);
     axum::serve(tokio::net::TcpListener::bind(addr).await?, app).await?;
     Ok(())
