@@ -144,7 +144,7 @@ At this time, the server does not check the letters coming from the database (R,
     
 [updated dev script (package.json)]  
     
-### Task 5: Multi User Application - e5f4fe011c78c7fac85a4f88973a9c37397fbab4  
+### Task 5: Multi User Application - 3ca3764c7496fa5b1aedb3113eba954dcf589c4d  
 The following are notes on implemented design choices and changes due to bugs. A description of server paths will be appended (architecture description).  
 
 The tasks have not mentioned Rust or any requirements for the backend. However, moodle forum describes that if Rust is used 25 bonus points are possible. Therefore, the server.js will be rewritten into .rs. To acomplish this, a new server folder (cargo new server) will be created.  
