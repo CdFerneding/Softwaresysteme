@@ -47,7 +47,7 @@ Since the client-side paths were specified in the task, the paths will not be ex
   
 #### Serverside handling  
 The following will provide a list of paths by the server (see [mod.rs](server/src/routes/mod.rs)) and a simplified explanation as to what their purpose is (this document will not explain functionality in depth but wants to provide the paths implemented as the solution). For more information on the specific handling by rust follow the referenced function in [mod.rs](mod.rs).   
-- /: serve the homepage of application (the master.html for SPWA) which is "dest/static/html/master.html".  
+- /: serve the homepage of application (the master.html for SPWA) which is [master.html](src/html/master.html) (/dest/static/html/master.html after build).  
 - /channel: Path to initiate a websocket connection (is started by the client with ws://127.0.0.1:4200/channel).  
 - /register:   
     - GET: serve the home file (master.html) to avoid getting 405.   
@@ -144,7 +144,7 @@ At this time, the server does not check the letters coming from the database (R,
     
 [updated dev script (package.json)]  
     
-### Task 5: Multi User Application - 3ca3764c7496fa5b1aedb3113eba954dcf589c4d  
+### Task 5: Multi User Application - 13b943ef8fe6f25bca0d03c48b64a7d660406c8c  
 The following are notes on implemented design choices and changes due to bugs. A description of server paths will be appended (architecture description).  
 
 The tasks have not mentioned Rust or any requirements for the backend. However, moodle forum describes that if Rust is used 25 bonus points are possible. Therefore, the server.js will be rewritten into .rs. To acomplish this, a new server folder (cargo new server) will be created.  
@@ -174,3 +174,7 @@ For this purpose the database needs to be adjustd. Adding tables: "canvas_events
   
 ### Note on Ai and similar  
 During the creation of the code ChatGPT was used to get initial ideas for the architecture of the project and possible meaning of tasks. Code parts were started through AI and debugged by me with autofill from Copilot and an explanation from AI.     
+  
+### other notes:  
+note that only task5.5 starts implementing docker compose build.  
+note that each rebuild of the server resets the saved canvasses (permissions and events / deletion of canvas): [db.rs](server/src/db.rs).   
